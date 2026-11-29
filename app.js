@@ -148,26 +148,6 @@
     '<path d="M10.2 8.9H8.3c0 1.9 1 3.1 2.4 3.5M19.8 8.9h1.9c0 1.9-1 3.1-2.4 3.5" fill="none" stroke="#fff" stroke-width="1.3"/>' +
     '<rect x="14.1" y="15" width="1.8" height="2.8" fill="#fff"/><rect x="11.2" y="17.6" width="7.6" height="2.1" rx=".8" fill="#fff"/>' +
     '<rect x="9.8" y="20" width="10.4" height="2.4" rx=".9" fill="#fff"/>';
-  var G_CAL = '<rect x="7.8" y="9" width="14.4" height="13.2" rx="2.6" fill="#fff"/>' +
-    '<path d="M7.8 12.4h14.4" stroke="rgba(0,0,0,.16)" stroke-width="1.5"/>' +
-    '<rect x="10.8" y="7.4" width="1.6" height="3.2" rx=".8" fill="#fff"/><rect x="17.6" y="7.4" width="1.6" height="3.2" rx=".8" fill="#fff"/>' +
-    '<rect x="10.4" y="14.6" width="2" height="2" rx=".4" fill="rgba(0,0,0,.28)"/><rect x="14" y="14.6" width="2" height="2" rx=".4" fill="rgba(0,0,0,.28)"/>' +
-    '<rect x="17.6" y="14.6" width="2" height="2" rx=".4" fill="rgba(0,0,0,.28)"/><rect x="10.4" y="18" width="2" height="2" rx=".4" fill="rgba(0,0,0,.28)"/><rect x="14" y="18" width="2" height="2" rx=".4" fill="rgba(0,0,0,.28)"/>';
-  var G_PERSON = '<circle cx="15" cy="8.8" r="2.9" fill="#fff"/>' +
-    '<path d="M9.6 23c0-4.1 2.4-7.3 5.4-7.3s5.4 3.2 5.4 7.3Z" fill="#fff"/>' +
-    '<path d="M15 15.9 12.7 23h4.6Z" fill="#2a2f40"/>' +
-    '<rect x="14.5" y="16.3" width="1" height="6.7" fill="#e0b53a"/>';
-  var G_PYR = '<path d="M15 7.2 23 22.4H7Z" fill="#fff"/>' +
-    '<path d="M11.4 14.6h7.2M9.4 18.4h11.2" stroke="rgba(0,0,0,.2)" stroke-width="1.3"/>';
-  var G_BALL = (function () {
-    var s = '<circle cx="15" cy="15" r="7.7" fill="#fff"/>';
-    s += '<path d="' + starPath(15, 15, 2.1) + '" fill="#0b1440"/>';
-    for (var k = 0; k < 8; k++) {
-      var a = -Math.PI / 2 + k * Math.PI / 4;
-      s += '<path d="' + starPath(15 + 5.3 * Math.cos(a), 15 + 5.3 * Math.sin(a), 1.5) + '" fill="#0b1440"/>';
-    }
-    return s;
-  })();
   // Drawer-only glyphs: a classic football for the Premier League scoreboard
   // and a rising line for the price tracker.
   var G_FOOT = '<circle cx="15" cy="15" r="7.4" fill="#fff"/>' +
@@ -181,12 +161,54 @@
     '<rect x="9.4" y="10.4" width="11.2" height="2" rx=".6" fill="rgba(0,0,0,.32)"/>' +
     '<rect x="9.4" y="14" width="4.6" height="5.6" rx=".6" fill="rgba(0,0,0,.2)"/>' +
     '<path d="M15.4 14.8h5.2M15.4 17h5.2M15.4 19.2h3.6" stroke="rgba(0,0,0,.28)" stroke-width="1.2" stroke-linecap="round"/>';
+  /* The tab bar's own marks: a gold trophy on gold, a blue crown on pale
+     blue, a skull and crossbones for Last Manager Standing, a banded pyramid,
+     and the starball on white. */
+  var TAB_TROPHY = (function (c) {
+    return '<path d="M10.6 7.6h8.8v2.8a4.4 4.4 0 0 1-8.8 0Z" fill="' + c + '"/>' +
+      '<path d="M10.6 8.6H8.5c0 2 1.1 3.3 2.6 3.7M19.4 8.6h2.1c0 2-1.1 3.3-2.6 3.7" fill="none" stroke="' + c + '" stroke-width="1.3" stroke-linecap="round"/>' +
+      '<path d="M14 14.6h2l.3 3.2h-2.6Z" fill="' + c + '"/>' +
+      '<rect x="11.2" y="17.6" width="7.6" height="1.9" rx=".7" fill="' + c + '"/>' +
+      '<rect x="10" y="19.8" width="10" height="2.6" rx=".8" fill="' + c + '"/>' +
+      '<path d="M11.6 21.1h6.8" stroke="#ffe7a0" stroke-width=".7" stroke-dasharray=".9 .5"/>';
+  })("#b77a08");
+  var TAB_CROWN = '<path d="M8.2 20.4 6.7 12.4l4.4 3.4 3.9-6.1 3.9 6.1 4.4-3.4-1.5 8Z" fill="#1f6ee0"/>' +
+    '<circle cx="6.7" cy="11.6" r="1.35" fill="#1f6ee0"/><circle cx="15" cy="8.6" r="1.35" fill="#1f6ee0"/><circle cx="23.3" cy="11.6" r="1.35" fill="#1f6ee0"/>' +
+    '<rect x="8" y="21.3" width="14" height="1.8" rx=".7" fill="#1f6ee0"/>' +
+    '<circle cx="15" cy="17.3" r=".85" fill="#cfe6ff"/>';
+  var TAB_SKULL = (function () {
+    var bone = function (x1, y1, x2, y2) {
+      return '<path d="M' + x1 + ' ' + y1 + 'L' + x2 + ' ' + y2 + '" stroke="#fff" stroke-width="1.9" stroke-linecap="round"/>';
+    };
+    var knob = function (x, y) { return '<circle cx="' + x + '" cy="' + y + '" r="1.15" fill="#fff"/>'; };
+    return bone(8.6, 17.4, 21.4, 23.6) + bone(21.4, 17.4, 8.6, 23.6) +
+      knob(7.6, 16.5) + knob(8.1, 18.6) + knob(21.9, 22.4) + knob(22.4, 24.5) +
+      knob(22.4, 16.5) + knob(21.9, 18.6) + knob(8.1, 22.4) + knob(7.6, 24.5) +
+      '<circle cx="15" cy="12.4" r="5.4" fill="#fff"/>' +
+      '<rect x="12.1" y="15" width="5.8" height="4.4" rx="1.3" fill="#fff"/>' +
+      '<ellipse cx="12.9" cy="12.6" rx="1.55" ry="1.7" fill="#262a52"/><ellipse cx="17.1" cy="12.6" rx="1.55" ry="1.7" fill="#262a52"/>' +
+      '<path d="M15 14.6l-.8 1.5h1.6Z" fill="#262a52"/>' +
+      '<path d="M13.6 17.6v1.6M15 17.6v1.6M16.4 17.6v1.6" stroke="#262a52" stroke-width=".6"/>';
+  })();
+  var TAB_PYR = '<path d="M15 6.6 23.6 22.6H6.4Z" fill="#fff"/>' +
+    '<path d="M6 11.2h18M6 15.2h18M6 19.1h18" stroke="#9558f5" stroke-width="1.2"/>';
+  var TAB_BALL = (function () {
+    var s = '<defs><clipPath id="tbclip"><circle cx="15" cy="15" r="7.9"/></clipPath></defs>' +
+      '<circle cx="15" cy="15" r="7.9" fill="#fff"/><g clip-path="url(#tbclip)" fill="#1b2a78">';
+    s += '<path d="' + starPath(15, 15, 2.6) + '"/>';
+    for (var k = 0; k < 6; k++) {
+      var a = -Math.PI / 2 + k * Math.PI / 3;
+      s += '<path d="' + starPath(15 + 6.6 * Math.cos(a), 15 + 6.6 * Math.sin(a), 2.5) + '"/>';
+    }
+    return s + '</g><circle cx="15" cy="15" r="7.9" fill="none" stroke="#1b2a78" stroke-width="1"/>';
+  })();
+  var big = function (g, k) { return '<g transform="translate(15 15) scale(' + k + ') translate(-15 -15)">' + g + '</g>'; };
   var TILE = {
-    classic: tile("cl", "#ffd76a", "#e6a417", G_TROPHY),
-    monthly: tile("mo", "#5db4ff", "#2f7bf0", G_CAL),
-    lms:     tile("lm", "#525872", "#23283a", G_PERSON),
-    pyramid: tile("py", "#b985ff", "#7c3aed", G_PYR),
-    h2h:     tile("uc", "#3a4fb0", "#0e1a52", G_BALL)
+    classic: tile("cl", "#ffe9a6", "#f2bd3c", big(TAB_TROPHY, 1.14)),
+    monthly: tile("mo", "#eaf5ff", "#a8d3ff", big(TAB_CROWN, 1.12)),
+    lms:     tile("lm", "#474d82", "#23274e", TAB_SKULL),
+    pyramid: tile("py", "#b985ff", "#7c3aed", TAB_PYR),
+    h2h:     tile("uc", "#ffffff", "#e1e4ee", big(TAB_BALL, 1.12))
   };
 
   /* Section title with an info button that opens the competition's rules page. */
