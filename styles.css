@@ -446,6 +446,19 @@ tr.me.zone-top td:first-child, tr.me.zone-bot td:first-child { box-shadow:inset 
 .prog.down.full i { background:var(--prog-drop); }
 .prog.down.full b { color:var(--prog-drop-ink); }
 tr.zone-top td { background:var(--good-wash); }
+/* the Pyramid between mini-seasons: who came up, who came down, and from where */
+.pycame { font-size:12px; font-weight:700; color:var(--ink-soft); white-space:nowrap; font-variant-numeric:tabular-nums; }
+.pycame.up { color:var(--good); }
+.pycame.down { color:var(--bad); }
+tr.came-up td:first-child { box-shadow:inset 3px 0 0 var(--good); }
+tr.came-down td:first-child { box-shadow:inset 3px 0 0 var(--bad); }
+tr.me.came-up td:first-child, tr.me.came-down td:first-child { box-shadow:inset 3px 0 0 var(--accent); }
+.pylead { margin:2px 2px 10px; }
+table.t.pyline td.name .who { display:block; font-weight:700; }
+table.t.pyline td.num { vertical-align:middle; }
+table.t.pwtbl tr.pwsub th { text-align:left; font-size:11px; font-weight:800; letter-spacing:.04em; text-transform:uppercase;
+  color:var(--ink-faint); padding:12px 12px 4px; background:none; border-bottom:1px solid var(--line); }
+table.t.pwtbl tr.pwsub th .pycame { font-size:12px; }
 tr.zone-bot td { background:var(--bad-wash); }
 tr.me td { background:var(--accent-wash); }
 tr.me td:first-child { box-shadow:inset 3px 0 0 var(--accent); }

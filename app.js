@@ -2117,6 +2117,83 @@
      Ordered most first; level amounts share a place. */
   function renderWinnings(host, ds) {
     if (!ds || !ds.managers || !ds.managers.length) { host.innerHTML = emptyState(); return; }
+    // Everyone's settled winnings, or the Pyramid: each finished mini-season's
+    // prizes and who went up and down, across every division
+    if (state.winTab !== "pyramid") state.winTab = "all";
+    var tabs = '<div class="pseg psegwide" role="tablist" id="winTab">' +
+      [["all", "Everyone"], ["pyramid", "Pyramid"]].map(function (t) {
+        return '<button type="button" role="tab" data-wtab="' + t[0] + '"' +
+          (state.winTab === t[0] ? ' class="on" aria-selected="true"' : ' aria-selected="false"') + '>' + esc(t[1]) + '</button>';
+      }).join("") + '</div>';
+    var wire = function () {
+      $all("[data-wtab]", host).forEach(function (b) {
+        b.addEventListener("click", function () {
+          var want = b.getAttribute("data-wtab");
+          if (want === state.winTab) return;
+          state.winTab = want;
+          renderWinnings(host, ds);
+        });
+      });
+      var sel = $("#wpSeason", host);
+      if (sel) sel.addEventListener("change", function () { state.winPyrSeason = this.value; renderWinnings(host, ds); });
+    };
+    if (state.winTab === "pyramid") { host.innerHTML = tabs + pyramidWinnings(ds); wire(); return; }
+    var body = winningsAllHtml(ds);
+    host.innerHTML = tabs + body;
+    wire();
+  }
+
+  /* The Pyramid, finished mini-season by finished mini-season: in each
+     division who won what, then who went up and who went down. The moves are
+     read off the next mini-season's divisions (C.pyramidMoves), the same ones
+     the Pyramid page lines up, so the two pages cannot disagree. */
+  function pyramidWinnings(ds) {
+    var P = K.pyramid(ds), done = P.seasons.filter(function (x) { return x.complete; });
+    if (!done.length) {
+      return '<div class="callout"><b>No mini-season has finished yet.</b><br>' + esc(P.seasons[0].name) +
+        ' ends with GW\u00a0' + P.seasons[0].gws[P.seasons[0].gws.length - 1] +
+        '. Its prizes and who goes up and down show here once FPL has finalised that gameweek.</div>';
+    }
+    var keys = done.map(function (x) { return x.key; });
+    var pick = keys.indexOf(state.winPyrSeason) !== -1 ? state.winPyrSeason : keys[keys.length - 1];
+    state.winPyrSeason = pick;
+    var SEA = done.filter(function (x) { return x.key === pick; })[0];
+    var si = P.seasons.indexOf(SEA);
+    var M = K.pyramidMoves(ds, si + 1);
+    var h = '';
+    if (done.length > 1) {
+      h += '<div class="selrow"><label class="field"><select class="in" id="wpSeason" aria-label="Mini season">' +
+        done.map(function (x) { return '<option value="' + x.key + '"' + (x.key === pick ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join("") +
+        '</select></label></div>';
+    }
+    var moved = M ? M.divisions.reduce(function (n, d) { return n + d.up.length + d.down.length; }, 0) : 0;
+    h += '<div class="statlead">' + esc(SEA.name) + ' \u00b7 GW\u00a0' + SEA.gws[0] + '\u2013' + SEA.gws[SEA.gws.length - 1] +
+      (M ? ' \u00b7 ' + num(moved) + ' managers change division for ' + esc(M.name) : '') + '</div>';
+    var row = function (r, tail) {
+      return '<tr' + (isMe(r.id) ? ' class="me"' : '') + ' data-entry="' + r.id + '"><td class="pos">' + r.pos + '</td>' +
+        '<td class="name"><span class="who">' + esc(r.name) + '</span><div class="mgr">' + esc(r.player) + '</div></td>' +
+        '<td class="num">' + num(r.score) + '</td><td class="num">' + tail + '</td></tr>';
+    };
+    var sub = function (t) { return '<tr class="pwsub"><th colspan="4">' + t + '</th></tr>'; };
+    SEA.divisions.forEach(function (d, di) {
+      var byId = {}; d.rows.forEach(function (r) { byId[r.id] = r; });
+      var won = d.rows.filter(function (r) { return r.prize > 0; });
+      var upTo = M && di > 0 ? M.divisions[di - 1] : null, downTo = M && di < SEA.divisions.length - 1 ? M.divisions[di + 1] : null;
+      var ups = upTo ? upTo.up.filter(function (r) { return r.was && r.was.div === d.key; }).map(function (r) { return byId[r.id]; }).filter(Boolean) : [];
+      var downs = downTo ? downTo.down.filter(function (r) { return r.was && r.was.div === d.key; }).map(function (r) { return byId[r.id]; }).filter(Boolean) : [];
+      h += '<div class="section-title"><h2>' + esc(d.name) + '</h2><div class="rule"></div></div>';
+      h += '<div class="card"><div class="tablewrap"><table class="t wintbl pwtbl"><tbody>';
+      if (won.length) h += sub("Prizes") + won.map(function (r) { return row(r, '<span class="prize">' + xpa(r.prize) + '</span>'); }).join("");
+      if (ups.length) h += sub('<span class="pycame up">\u2191</span> Promoted to ' + esc(upTo.name)) + ups.map(function (r) { return row(r, ""); }).join("");
+      if (downs.length) h += sub('<span class="pycame down">\u2193</span> Relegated to ' + esc(downTo.name)) + downs.map(function (r) { return row(r, ""); }).join("");
+      h += '</tbody></table></div></div>';
+    });
+    h += '<div class="note" style="margin:12px 2px 0">Points are the mini-season\u2019s, transfer costs off. ' +
+      (M ? 'Promotion and relegation set ' + esc(M.name) + '\u2019s divisions, shown on the Pyramid page.' : 'The last mini-season: nobody moves after it.') + '</div>';
+    return h;
+  }
+
+  function winningsAllHtml(ds) {
     var all = K.winningsAll(ds);
     var rows = ds.managers.map(function (m) {
       var w = all[+m.id] || { items: [], settled: 0, onTrack: 0 };
@@ -2132,7 +2209,7 @@
       var waiting = ds.managers.reduce(function (n, m) {
         return n + (((all[+m.id] || {}).onTrack > 0) ? 1 : 0);
       }, 0);
-      host.innerHTML = '<div class="card"><div class="bd">' +
+      return '<div class="card"><div class="bd">' +
         '<div class="wnone"><b>Nothing is settled yet.</b>' +
         '<p>A competition pays out when it finishes — a month when its last gameweek is played, ' +
         'the Pyramid when its mini-season ends, Classic and Last Manager Standing at the end of ' +
@@ -2140,7 +2217,6 @@
         (waiting ? '<p>' + num(waiting) + ' manager' + (waiting === 1 ? " is" : "s are") +
           ' in an XP place as it stands. Their tabs show where they are.</p>' : "") +
         '</div></div></div>';
-      return;
     }
 
     var pot = rows.reduce(function (n, r) { return n + r.amount; }, 0);
@@ -2174,7 +2250,7 @@
     h += '</tbody></table></div>' +
       '<div class="note" style="padding:10px 14px">Only competitions that have finished. Anything still being played is on ' +
       'its own tab until its last gameweek is done.</div></div>';
-    host.innerHTML = h;
+    return h;
   }
 
   /* ---- the section menu -------------------------------------------------- */
@@ -3845,7 +3921,11 @@
     var cur = state.seasonKey && pyr.seasons.some(function (s) { return s.key === state.seasonKey; })
       ? state.seasonKey : (function () {
         var active = pyr.seasons.filter(function (s) { return s.played > 0; });
-        return active.length ? active[active.length - 1].key : pyr.seasons[0].key;
+        var at = active.length ? pyr.seasons.indexOf(active[active.length - 1]) : 0;
+        // between mini-seasons, the next one's divisions once they are final
+        var nx = pyr.seasons[at + 1];
+        if (pyr.seasons[at].complete && nx && !nx.played) return nx.key;
+        return pyr.seasons[at].key;
       })();
     state.seasonKey = cur;
 
@@ -3885,6 +3965,12 @@
       // A mini-season nobody has played yet has no table — everyone would sit
       // level on nothing, in an order that means nothing. Say it has not
       // started and say when it does.
+      var si = pyr.seasons.indexOf(SEA);
+      var M = !SEA.played && si > 0 ? K.pyramidMoves(ds, si) : null;
+      if (M && M.final) {
+        fill("#pyrPanel", host, lineupCard(M, state.pyrDiv));
+        return;
+      }
       if (!SEA.played) {
         fill("#pyrPanel", host,
           '<div class="callout"><b>' + esc(SEA.name) + ' has not started.</b><br>' +
@@ -3899,6 +3985,36 @@
     $("#pyrSeason", host).addEventListener("change", function () { state.seasonKey = this.value; draw(); });
     $("#pyrDiv", host).addEventListener("change", function () { state.pyrDiv = this.value; draw(); });
     draw();
+  }
+
+  /* A mini-season settled but not yet started: each division as it will
+     line up, with how everyone got there. No points and no table order:
+     nobody has played, so those who arrived come first, then who stayed in
+     the order they finished, each with where they were last time. */
+  function pyrCame(r) {
+    var w = r.was;
+    if (r.came === "new") return '<span class="pycame">New</span>';
+    var at = ordinal(w.pos) + (r.came === "stay" ? "" : " in " + esc(w.divName));
+    return r.came === "up" ? '<span class="pycame up">\u2191 ' + at + '</span>'
+         : r.came === "down" ? '<span class="pycame down">\u2193 ' + at + '</span>'
+         : '<span class="pycame">' + at + '</span>';
+  }
+  function lineupCard(M, divKey) {
+    var d = M.divisions.filter(function (x) { return x.key === divKey; })[0];
+    if (!d || !d.rows.length) return '<div class="callout">No managers assigned to this division.</div>';
+    var bits = [];
+    if (d.up.length) bits.push(d.up.length + " promoted");
+    if (d.down.length) bits.push(d.down.length + " relegated");
+    if (d.fresh.length) bits.push(d.fresh.length + " new");
+    var h = '<div class="note pylead"><b>Starts GW\u00a0' + M.gws[0] + '.</b> ' + esc(d.name) + ' as ' + esc(M.from.name) +
+      ' left it' + (bits.length ? ': ' + bits.join(", ") + '.' : '.') + '</div>';
+    h += '<div class="freeze"><table class="t pyline"><thead><tr><th>Team</th><th class="num">' + esc(M.from.name) + '</th></tr></thead><tbody>' +
+      d.rows.map(function (r) {
+        return '<tr class="' + (r.came === "up" ? "came-up" : r.came === "down" ? "came-down" : "") + (isMe(r.id) ? " me" : "") + '">' +
+          '<td class="name" data-entry="' + r.id + '"><span class="who">' + esc(r.name) + '</span><div class="mgr">' + esc(r.player) + '</div></td>' +
+          '<td class="num">' + pyrCame(r) + '</td></tr>';
+      }).join("") + '</tbody></table></div>';
+    return h;
   }
 
   function divisionCard(div, cfg) {

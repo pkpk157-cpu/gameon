@@ -794,6 +794,45 @@
              autoInitial: !over[p.seasons[0].key] };
   };
 
+  /* Who moved between two mini-seasons, read off the rosters C.pyramid
+     builds, so it agrees with them whether the divisions were worked out or
+     set by an admin. For mini-season si (the second or third): its divisions,
+     each manager with where he was the season before (division, finish and
+     points) and how he got here: "up" from the division below, "down" from
+     the one above, "stay", or "new" if he was in no division before. final
+     says whether the season before is finished, so these are settled. */
+  C.pyramidMoves = function (ds, si) {
+    var P = C.pyramid(ds), p = cfg().pyramid;
+    if (!(si > 0) || !P.seasons[si] || !P.seasons[si - 1]) return null;
+    var cur = P.seasons[si], prev = P.seasons[si - 1];
+    var order = p.divisions.map(function (d) { return d.key; });
+    var was = {};
+    prev.divisions.forEach(function (d) {
+      d.rows.forEach(function (r) { was[r.id] = { div: d.key, divName: d.name, pos: r.pos, score: r.score, of: d.rows.length }; });
+    });
+    var mm = managerMap(ds);
+    var divisions = p.divisions.map(function (d, di) {
+      var ids = (P.rosters[cur.key] && P.rosters[cur.key][d.key]) || [];
+      var rows = ids.map(function (id) {
+        var w = was[id] || null, at = w ? order.indexOf(w.div) : -1;
+        var came = !w ? "new" : at > di ? "up" : at < di ? "down" : "stay";
+        return { id: id, name: nm(mm, id), player: pl(mm, id), came: came, was: w };
+      });
+      var rank = { up: 0, stay: 1, down: 2, "new": 3 };
+      rows.sort(function (a, b) {
+        return (rank[a.came] - rank[b.came]) || ((a.was ? a.was.pos : 1e9) - (b.was ? b.was.pos : 1e9)) || COLL_CMP(a.name, b.name);
+      });
+      return { key: d.key, name: d.name, rows: rows,
+               up: rows.filter(function (r) { return r.came === "up"; }),
+               down: rows.filter(function (r) { return r.came === "down"; }),
+               fresh: rows.filter(function (r) { return r.came === "new"; }) };
+    });
+    return { key: cur.key, name: cur.name, gws: cur.gws, started: cur.played > 0,
+             from: { key: prev.key, name: prev.name, complete: prev.complete },
+             final: prev.complete, divisions: divisions };
+  };
+  function COLL_CMP(a, b) { a = String(a || "").toLowerCase(); b = String(b || "").toLowerCase(); return a < b ? -1 : a > b ? 1 : 0; }
+
   // config.pyramid.seasonOneRosterIds, checked against the fetched roster so a
   // stale id degrades to absence rather than a phantom row. Returns null when
   // the config carries no ids, letting the name path below take over.
