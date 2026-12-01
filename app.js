@@ -2183,8 +2183,14 @@
       var downs = downTo ? downTo.down.filter(function (r) { return r.was && r.was.div === d.key; }).map(function (r) { return byId[r.id]; }).filter(Boolean) : [];
       h += '<div class="section-title"><h2>' + esc(d.name) + '</h2><div class="rule"></div></div>';
       h += '<div class="card"><div class="tablewrap"><table class="t wintbl pwtbl"><tbody>';
-      if (won.length) h += sub("Prizes") + won.map(function (r) { return row(r, '<span class="prize">' + xpa(r.prize) + '</span>'); }).join("");
-      if (ups.length) h += sub('<span class="pycame up">\u2191</span> Promoted to ' + esc(upTo.name)) + ups.map(function (r) { return row(r, ""); }).join("");
+      // A winner who also went up is named once, under Promoted, with his XP;
+      // only winners nobody promoted (Elite's: there is nowhere above it) get
+      // a Prizes list of their own
+      var upIds = {}; ups.forEach(function (r) { upIds[r.id] = 1; });
+      var xpOf = function (r) { return r.prize > 0 ? '<span class="prize">' + xpa(r.prize) + '</span>' : ""; };
+      var onlyWon = won.filter(function (r) { return !upIds[r.id]; });
+      if (onlyWon.length) h += sub("Prizes") + onlyWon.map(function (r) { return row(r, xpOf(r)); }).join("");
+      if (ups.length) h += sub('<span class="pycame up">\u2191</span> Promoted to ' + esc(upTo.name)) + ups.map(function (r) { return row(r, xpOf(r)); }).join("");
       if (downs.length) h += sub('<span class="pycame down">\u2193</span> Relegated to ' + esc(downTo.name)) + downs.map(function (r) { return row(r, ""); }).join("");
       h += '</tbody></table></div></div>';
     });

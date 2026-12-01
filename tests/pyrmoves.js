@@ -84,19 +84,27 @@ const srv = http.createServer((q, r) => { let u = q.url.split("?")[0]; if (u ===
     } else {
       const SEA = done[done.length - 1], si = P.seasons.indexOf(SEA), M = K.pyramidMoves(ds, si + 1);
       const got = await p.evaluate(() => [...document.querySelectorAll("section.view.active table.pwtbl")].map((t) => {
-        const out = { prize: [], up: [], down: [] }; let at = null;
+        const out = { prize: [], up: [], down: [], xp: {} }; let at = null;
         [...t.querySelectorAll("tr")].forEach((tr) => {
           if (tr.classList.contains("pwsub")) { const x = tr.textContent; at = /Prizes/.test(x) ? "prize" : /Promoted/.test(x) ? "up" : "down"; return; }
-          out[at].push(+tr.getAttribute("data-entry"));
+          const id = +tr.getAttribute("data-entry"); out[at].push(id);
+          const pz = tr.querySelector(".prize"); if (pz) out.xp[id] = (out.xp[id] || 0) + 1;
         });
         return out;
       }));
-      const want = SEA.divisions.map((d, di) => ({
-        prize: d.rows.filter((r) => r.prize > 0).map((r) => +r.id),
-        up: M && di > 0 ? M.divisions[di - 1].up.filter((r) => r.was.div === d.key).map((r) => +r.id) : [],
-        down: M && di < SEA.divisions.length - 1 ? M.divisions[di + 1].down.filter((r) => r.was.div === d.key).map((r) => +r.id) : [] }));
-      chk(J(got) === J(want), w + "px: " + SEA.name + ", every division: its prize winners, who went up and who went down, the same people the Pyramid page lines up",
+      const want = SEA.divisions.map((d, di) => {
+        const up = M && di > 0 ? M.divisions[di - 1].up.filter((r) => r.was.div === d.key).map((r) => +r.id) : [];
+        const won = d.rows.filter((r) => r.prize > 0).map((r) => +r.id);
+        const xp = {}; won.forEach((id) => (xp[id] = 1));
+        return { prize: won.filter((id) => up.indexOf(id) === -1), up,
+          down: M && di < SEA.divisions.length - 1 ? M.divisions[di + 1].down.filter((r) => r.was.div === d.key).map((r) => +r.id) : [], xp };
+      });
+      const sortXp = (g) => Object.assign({}, g, { xp: Object.keys(g.xp).sort().map((k) => k + ":" + g.xp[k]) });
+      chk(J(got.map(sortXp)) === J(want.map(sortXp)), w + "px: " + SEA.name + ", every division: who went up (with any XP they won) and who went down, the same people the Pyramid page lines up; a Prizes list only for winners nobody promoted",
           J(got.map((g) => [g.prize.length, g.up.length, g.down.length])));
+      const named = got.map((g) => g.prize.concat(g.up, g.down));
+      chk(named.every((ids) => new Set(ids).size === ids.length) && got.every((g) => Object.values(g.xp).every((n) => n === 1)),
+          w + "px: nobody is named twice in a division, and each XP once");
       chk(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), w + "px: nothing wider than the phone");
       await p.click("section.view.active table.pwtbl tbody tr[data-entry]"); await p.waitForTimeout(600);
       chk(await p.evaluate(() => /^#profile\//.test(location.hash)), w + "px: a manager there opens his profile", await p.evaluate(() => location.hash));
