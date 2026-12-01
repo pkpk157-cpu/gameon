@@ -2153,6 +2153,24 @@ table.t.wintbl td.name { white-space:normal; min-width:0; }
 table.t.wintbl td.name .who { display:block; font-size:14px; font-weight:700; }
 table.t.wintbl td.name .mgr { font-size:11.5px; }
 table.t.wintbl td.num { text-align:right; white-space:nowrap; padding-right:12px; }
+/* Everyone: team, the marks of what he won, the XP; the rest in a sheet */
+table.t.wincmp tr[data-win] { cursor:pointer; }
+table.t.wincmp td { vertical-align:middle; }
+table.t.wincmp .wline { display:flex; align-items:center; gap:8px; min-width:0; flex-wrap:wrap; }
+table.t.wincmp .wline .who { display:inline; min-width:0; overflow-wrap:anywhere; }
+.wmarks { display:inline-flex; align-items:center; gap:4px; flex:none; }
+.wmark { display:inline-flex; align-items:center; gap:1px; }
+.wmark svg.tile { width:20px; height:20px; }
+.wmark b { font-size:10.5px; font-weight:800; color:var(--ink-soft); }
+.wsmgr { margin:-4px 0 12px; font-size:13px; }
+.wsrow { display:flex; align-items:center; gap:10px; padding:10px 2px; border-bottom:1px solid var(--line); }
+.wsmark svg.tile { width:26px; height:26px; display:block; }
+.wswhat { flex:1; min-width:0; display:flex; flex-direction:column; }
+.wswhat b { font-size:14px; }
+.wswhat span { font-size:12.5px; color:var(--ink-soft); }
+.wstotal { border-bottom:0; padding-top:12px; }
+.wstotal .wswhat b { font-size:15px; }
+.wsprof { width:100%; margin-top:12px; justify-content:center; text-align:center; }
 table.t.wintbl .prize { font-size:15px; font-weight:800; }
 table.t.wintbl td.num .mgr { font-size:10.5px; margin-top:1px; }
 /* what each amount was won for */

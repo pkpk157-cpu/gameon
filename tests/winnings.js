@@ -20,7 +20,9 @@ global.window.GO_STORE = { config: () => global.window.GO_DEFAULT_CONFIG, overri
 eval(fs.readFileSync(APP + "/compute.js", "utf8"));
 const C = global.window.GO_COMPUTE;
 const ds = JSON.parse(fs.readFileSync(APP + "/data.json", "utf8")).dataset;
-const want = ds.managers.map((m) => ({ id: m.id, name: m.entryName, amount: C.winnings(ds, m.id).settled }))
+const want = ds.managers.map((m) => { const W = C.winnings(ds, m.id), its = W.items.filter((i) => i.settled);
+  return { id: m.id, name: m.entryName, who: m.playerName, amount: W.settled, items: its,
+           comps: its.map((i) => i.comp).filter((c, k, a) => a.indexOf(c) === k) }; })
   .filter((x) => x.amount > 0).sort((a, b) => (b.amount - a.amount) || (a.name < b.name ? -1 : 1));
 console.log("confirmed winners: " + want.length + "  " +
   want.map((w) => w.name + " " + w.amount).join(" | "));
@@ -109,8 +111,9 @@ const bare = JSON.parse(JSON.stringify(JSON.parse(fs.readFileSync(APP + "/data.j
         name: tr.querySelector("td.name .who").textContent.trim(),
         who: (tr.querySelector("td.name .mgr") || {}).textContent || "",
         won: tr.querySelector("td.num .prize").textContent.trim(),
-        tags: [...tr.querySelectorAll(".wtag")].map((x) => x.textContent.replace(/\s+/g, " ").trim()),
-        entry: tr.getAttribute("data-entry")
+        marks: [...tr.querySelectorAll(".wmark")].map((x) => x.getAttribute("title")),
+        win: tr.getAttribute("data-win"), entry: tr.getAttribute("data-entry"),
+        extra: /on track/.test(tr.textContent) || !!tr.querySelector(".wtag")
       }));
       const tbl = host.querySelector("table.wintbl");
       const wrap = tbl && tbl.closest(".freeze");
@@ -121,7 +124,7 @@ const bare = JSON.parse(JSON.stringify(JSON.parse(fs.readFileSync(APP + "/data.j
           c.offsetParent !== null && c.scrollWidth > c.clientWidth + 0.5).length : 0 };
     });
     console.log("\n" + w + "px — " + m.rows.length + " rows");
-    m.rows.forEach((r) => console.log("   " + r.pos + " " + r.name.padEnd(20) + r.won + "   " + JSON.stringify(r.tags)));
+    m.rows.forEach((r) => console.log("   " + r.pos + " " + r.name.padEnd(20) + r.won + "   " + JSON.stringify(r.marks)));
     chk(w + ": only the managers who have actually been paid",
         m.rows.length === want.length, m.rows.length + " vs " + want.length);
     chk(w + ": biggest first", JSON.stringify(m.rows.map((r) => r.name)) === JSON.stringify(want.map((r) => r.name)),
@@ -129,10 +132,30 @@ const bare = JSON.parse(JSON.stringify(JSON.parse(fs.readFileSync(APP + "/data.j
     chk(w + ": the amounts are the settled ones",
         m.rows.every((r, i) => r.won.replace(/[^\d]/g, "") === String(want[i].amount)),
         JSON.stringify(m.rows.map((r) => r.won)));
-    chk(w + ": every row says what it was won for", m.rows.every((r) => r.tags.length > 0));
-    chk(w + ": and names the person behind the team",
-        m.rows.every((r) => r.who.trim().length > 1), JSON.stringify(m.rows.map((r) => r.who)));
-    chk(w + ": every row opens a profile", m.rows.every((r) => /^\d+$/.test(r.entry || "")));
+    // one line a team: its name, a mark for each competition won, the XP;
+    // no manager's name, no tags, nothing "on track" on the row itself
+    chk(w + ": each row marks every competition it won, once each",
+        m.rows.every((r, i) => JSON.stringify(r.marks) === JSON.stringify(want[i].comps)), JSON.stringify(m.rows.map((r) => r.marks)));
+    chk(w + ": and says nothing more: no manager's name, no tags, nothing on track",
+        m.rows.every((r) => !r.who && !r.extra));
+    chk(w + ": every row opens its details, not a page", m.rows.every((r, i) => r.win === String(want[i].id) && !r.entry));
+    // the details: the manager, each prize and the total, and his profile
+    for (const k of [0, m.rows.length - 1]) {
+      await p.click('tr[data-win="' + want[k].id + '"]'); await p.waitForTimeout(400);
+      const sh = await p.evaluate(() => ({ title: document.querySelector("#modalTitle").textContent, open: document.querySelector("#modalBack").classList.contains("show"),
+        mgr: (document.querySelector(".wsmgr") || {}).textContent || "",
+        rows: [...document.querySelectorAll(".wslist .wsrow")].map((x) => [x.querySelector(".wswhat b").textContent, x.querySelector(".wswhat span").textContent, x.querySelector(".prize").textContent.replace(/[^\d]/g, "")]),
+        total: ((document.querySelector(".wstotal .prize") || {}).textContent || "").replace(/[^\d]/g, "") }));
+      chk(w + ": " + want[k].name + "'s details: the manager, each prize, the total",
+          sh.open && sh.title === want[k].name && sh.mgr === want[k].who && sh.total === String(want[k].amount) &&
+          JSON.stringify(sh.rows) === JSON.stringify(want[k].items.map((i) => [i.comp, i.label, String(i.amount)])), JSON.stringify(sh));
+      if (k === 0) {
+        await p.click(".wsprof"); await p.waitForTimeout(600);
+        const went = await p.evaluate(() => [location.hash, document.querySelector("#modalBack").classList.contains("show")]);
+        chk(w + ": and opens his profile from there", went[0] === "#profile/" + want[k].id && !went[1], JSON.stringify(went));
+        await p.goBack(); await p.waitForTimeout(700);
+      } else { await p.click("#modalClose"); await p.waitForTimeout(300); }
+    }
     chk(w + ": nothing scrolls sideways", !m.scrolls && !m.pageScrolls);
     chk(w + ": nothing is cut off", m.clipped === 0, String(m.clipped));
     chk(w + ": no errors", errs.length === 0, JSON.stringify(errs.slice(0, 2)));

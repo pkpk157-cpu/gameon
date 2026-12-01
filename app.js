@@ -2134,6 +2134,10 @@
           renderWinnings(host, ds);
         });
       });
+      $all("tr[data-win]", host).forEach(function (tr) {
+        tr.addEventListener("click", function () { winSheet(ds, tr.getAttribute("data-win")); });
+        tr.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); winSheet(ds, tr.getAttribute("data-win")); } });
+      });
       var sel = $("#wpSeason", host);
       if (sel) sel.addEventListener("change", function () { state.winPyrSeason = this.value; renderWinnings(host, ds); });
     };
@@ -2199,6 +2203,38 @@
     return h;
   }
 
+  // A competition's mark: the tab's own tile, the Voluntary menu's for the
+  // side leagues, the UCL ball for both knockouts
+  var WIN_VOL = tile("wvo", "#ff9f4a", "#d1521c", G_COINS);
+  function winMark(comp) {
+    return comp === "Classic" ? TILE.classic : comp === "Monthly" ? TILE.monthly : comp === "Pyramid" ? TILE.pyramid
+      : comp === "Last Manager" ? TILE.lms : comp === "Voluntary" ? WIN_VOL : TILE.h2h;
+  }
+  function winMarks(items) {
+    var seen = [], n = {};
+    items.forEach(function (it) { if (!n[it.comp]) { n[it.comp] = 0; seen.push(it.comp); } n[it.comp]++; });
+    return '<span class="wmarks">' + seen.map(function (c) {
+      return '<span class="wmark" title="' + esc(c) + '">' + winMark(c) + (n[c] > 1 ? '<b>\u00d7' + n[c] + '</b>' : '') + '</span>';
+    }).join("") + '</span>';
+  }
+  // The sheet a row opens: who he is, each prize, the total, his profile
+  function winSheet(ds, id) {
+    var all = K.winningsAll(ds), w = all[+id], m = K.managerMap(ds)[+id];
+    if (!w || !m) return;
+    var items = w.items.filter(function (i) { return i.settled; });
+    var total = items.reduce(function (t, i) { return t + i.amount; }, 0);
+    var body = modal(m.entryName, '<div class="wsheet"><div class="mgr wsmgr">' + esc(m.playerName || "") + '</div>' +
+      '<div class="wslist">' + items.map(function (it) {
+        return '<div class="wsrow"><span class="wsmark">' + winMark(it.comp) + '</span>' +
+          '<span class="wswhat"><b>' + esc(it.comp) + '</b><span>' + esc(it.label) + '</span></span>' +
+          '<span class="prize">' + xpa(it.amount) + '</span></div>';
+      }).join("") + '</div>' +
+      '<div class="wsrow wstotal"><span class="wswhat"><b>Total</b></span><span class="prize">' + xpa(total) + '</span></div>' +
+      '<button type="button" class="btn wsprof" data-wsprof="' + (+id) + '">Open profile</button></div>');
+    var b = $(".wsprof", body);
+    if (b) b.addEventListener("click", function () { closeModal(true); navFromOverlay("profile/" + (+id)); });
+  }
+
   function winningsAllHtml(ds) {
     var all = K.winningsAll(ds);
     var rows = ds.managers.map(function (m) {
@@ -2237,21 +2273,16 @@
       pcard("Settled", xpa(pot), rows.length + (rows.length === 1 ? " manager" : " managers") + " paid so far") +
       pcard("Biggest", xpa(rows[0].amount), rows[0].name) +
       '</div>';
-    h += '<div class="card"><div class="freeze"><table class="t wintbl"><thead><tr>' +
-      '<th class="pos" aria-label="Position">#</th><th class="name">Manager</th>' +
+    // One line a manager: his team, a mark for each competition he has won
+    // (twice: the mark with x2), and what he has won. The rest is a tap away.
+    h += '<div class="card"><div class="freeze"><table class="t wintbl wincmp"><thead><tr>' +
+      '<th class="pos" aria-label="Position">#</th><th class="name">Team</th>' +
       '<th class="num">Won</th></tr></thead><tbody>';
     rows.forEach(function (r) {
-      h += '<tr' + (isMe(r.id) ? ' class="me"' : "") + ' data-entry="' + r.id + '">' +
+      h += '<tr' + (isMe(r.id) ? ' class="me"' : "") + ' data-win="' + r.id + '" role="button" tabindex="0">' +
         '<td class="pos">' + r.pos + '</td>' +
-        '<td class="name"><span class="who">' + esc(r.name) + '</span>' +
-        '<div class="mgr">' + esc(r.who) + '</div>' +
-        '<div class="wfor">' + r.items.map(function (it) {
-          return '<span class="wtag"><b>' + esc(it.comp) + '</b> ' + esc(it.label) +
-            ' <i>' + xpa(it.amount) + '</i></span>';
-        }).join("") + '</div></td>' +
-        '<td class="num"><span class="prize">' + xpa(r.amount) + '</span>' +
-        (r.onTrack ? '<div class="mgr">+' + xpa(r.onTrack) + ' on track</div>' : '') +
-        '</td></tr>';
+        '<td class="name"><span class="wline"><span class="who">' + esc(r.name) + '</span>' + winMarks(r.items) + '</span></td>' +
+        '<td class="num"><span class="prize">' + xpa(r.amount) + '</span></td></tr>';
     });
     h += '</tbody></table></div>' +
       '<div class="note" style="padding:10px 14px">Only competitions that have finished. Anything still being played is on ' +
