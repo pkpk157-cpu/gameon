@@ -76,7 +76,7 @@ const srv = http.createServer((q, r) => { let u = q.url.split("?")[0]; if (u ===
       }
     }
     await p.goto("http://localhost:" + PORT + "/index.html#winnings", { waitUntil: "domcontentloaded" }); await p.waitForTimeout(1500);
-    chk(await p.evaluate(() => JSON.stringify([...document.querySelectorAll("#winTab button")].map((x) => x.textContent + (x.classList.contains("on") ? "*" : "")))) === J(["Everyone*", "Pyramid"]),
+    chk(await p.evaluate(() => JSON.stringify([...document.querySelectorAll("#winTab button")].map((x) => x.textContent + (x.classList.contains("on") ? "*" : "")))) === J(["Everyone*", "MoM", "Pyramid"]),
         w + "px: Winnings opens on Everyone, with a Pyramid section beside it");
     await p.click('[data-wtab="pyramid"]'); await p.waitForTimeout(500);
     if (!done.length) {

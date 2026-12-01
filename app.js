@@ -2119,9 +2119,9 @@
     if (!ds || !ds.managers || !ds.managers.length) { host.innerHTML = emptyState(); return; }
     // Everyone's settled winnings, or the Pyramid: each finished mini-season's
     // prizes and who went up and down, across every division
-    if (state.winTab !== "pyramid") state.winTab = "all";
+    if (state.winTab !== "pyramid" && state.winTab !== "mom") state.winTab = "all";
     var tabs = '<div class="pseg psegwide" role="tablist" id="winTab">' +
-      [["all", "Everyone"], ["pyramid", "Pyramid"]].map(function (t) {
+      [["all", "Everyone"], ["mom", "MoM"], ["pyramid", "Pyramid"]].map(function (t) {
         return '<button type="button" role="tab" data-wtab="' + t[0] + '"' +
           (state.winTab === t[0] ? ' class="on" aria-selected="true"' : ' aria-selected="false"') + '>' + esc(t[1]) + '</button>';
       }).join("") + '</div>';
@@ -2142,6 +2142,7 @@
       if (sel) sel.addEventListener("change", function () { state.winPyrSeason = this.value; renderWinnings(host, ds); });
     };
     if (state.winTab === "pyramid") { host.innerHTML = tabs + pyramidWinnings(ds); wire(); return; }
+    if (state.winTab === "mom") { host.innerHTML = tabs + momWinnings(ds); wire(); return; }
     var body = winningsAllHtml(ds);
     host.innerHTML = tabs + body;
     wire();
@@ -2151,6 +2152,31 @@
      division who won what, then who went up and who went down. The moves are
      read off the next mini-season's divisions (C.pyramidMoves), the same ones
      the Pyramid page lines up, so the two pages cannot disagree. */
+  /* Manager of the Month: each finished month, newest first, and who won
+     what in it: the same rows and XP the MoM tab and Everyone are built on. */
+  function momWinnings(ds) {
+    var done = K.monthly(ds).filter(function (m) { return m.complete; }).reverse();
+    if (!done.length) {
+      var first = K.monthly(ds)[0];
+      return '<div class="callout"><b>No month has finished yet.</b><br>' +
+        (first ? esc(first.name) + ' pays out once GW\u00a0' + first.gws[first.gws.length - 1] + ' is finalised.' : '') + '</div>';
+    }
+    var h = '';
+    done.forEach(function (m) {
+      var won = m.rows.filter(function (r) { return r.prize > 0; });
+      h += '<div class="section-title"><h2>' + esc(m.name) + '</h2><div class="rule"></div></div>';
+      h += '<div class="note" style="margin:-4px 2px 8px">GW\u00a0' + m.gws[0] + (m.gws.length > 1 ? '\u2013' + m.gws[m.gws.length - 1] : '') + '</div>';
+      h += '<div class="card"><div class="tablewrap"><table class="t wintbl pwtbl momwin"><tbody>' +
+        won.map(function (r) {
+          return '<tr' + (isMe(r.id) ? ' class="me"' : '') + ' data-entry="' + r.id + '"><td class="pos">' + r.pos + '</td>' +
+            '<td class="name"><span class="who">' + esc(r.entryName) + '</span><div class="mgr">' + esc(r.playerName || "") + '</div></td>' +
+            '<td class="num">' + num(r.score) + '</td><td class="num"><span class="prize">' + xpa(r.prize) + '</span></td></tr>';
+        }).join("") + '</tbody></table></div></div>';
+    });
+    h += '<div class="note" style="margin:12px 2px 0">Points are the month\u2019s, transfer costs off. A month pays once all its gameweeks are finalised.</div>';
+    return h;
+  }
+
   function pyramidWinnings(ds) {
     var P = K.pyramid(ds), done = P.seasons.filter(function (x) { return x.complete; });
     if (!done.length) {

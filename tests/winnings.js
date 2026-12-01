@@ -159,6 +159,23 @@ const bare = JSON.parse(JSON.stringify(JSON.parse(fs.readFileSync(APP + "/data.j
     chk(w + ": nothing scrolls sideways", !m.scrolls && !m.pageScrolls);
     chk(w + ": nothing is cut off", m.clipped === 0, String(m.clipped));
     chk(w + ": no errors", errs.length === 0, JSON.stringify(errs.slice(0, 2)));
+    // MoM: each finished month, newest first, its prize winners and their XP,
+    // the same prizes Everyone counts
+    await p.click('[data-wtab="mom"]'); await p.waitForTimeout(400);
+    const mom = await p.evaluate(() => ({ tabs: [...document.querySelectorAll("#winTab button")].map((x) => x.textContent + (x.classList.contains("on") ? "*" : "")),
+      months: [...document.querySelectorAll('[data-view="winnings"] .section-title h2')].map((x) => x.textContent),
+      rows: [...document.querySelectorAll('[data-view="winnings"] table.momwin')].map((t) => [...t.querySelectorAll("tr")].map((tr) =>
+        [+tr.getAttribute("data-entry"), tr.querySelector("td.pos").textContent, tr.querySelector(".prize").textContent.replace(/[^\d]/g, "")])),
+      wide: document.documentElement.scrollWidth > innerWidth + 1 }));
+    const months = C.monthly(ds).filter((x) => x.complete).reverse();
+    const wantMom = months.map((x) => x.rows.filter((r) => r.prize > 0).map((r) => [+r.id, String(r.pos), String(r.prize)]));
+    chk(w + ": a MoM tab between Everyone and Pyramid", JSON.stringify(mom.tabs) === JSON.stringify(["Everyone", "MoM*", "Pyramid"]), JSON.stringify(mom.tabs));
+    chk(w + ": every finished month, newest first, its winners and their XP", JSON.stringify(mom.months) === JSON.stringify(months.map((x) => x.name)) &&
+        JSON.stringify(mom.rows) === JSON.stringify(wantMom) && !mom.wide, JSON.stringify(mom.months));
+    const paid = {}; want.forEach((x) => x.items.filter((i) => i.comp === "Monthly").forEach((i) => { paid[x.id] = (paid[x.id] || 0) + i.amount; }));
+    const shown = {}; mom.rows.forEach((t) => t.forEach((r) => { shown[r[0]] = (shown[r[0]] || 0) + +r[2]; }));
+    chk(w + ": the same monthly XP Everyone counts, manager by manager", JSON.stringify(Object.keys(paid).sort().map((k) => k + ":" + paid[k])) === JSON.stringify(Object.keys(shown).sort().map((k) => k + ":" + shown[k])));
+    await p.click('[data-wtab="all"]'); await p.waitForTimeout(300);
     if (w === 390) await p.screenshot({ path: __dirname + "/winnings.png" });
     await ctx.close();
   }
