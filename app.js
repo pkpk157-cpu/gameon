@@ -2205,10 +2205,20 @@
 
   // A competition's mark: the tab's own tile, the Voluntary menu's for the
   // side leagues, the UCL ball for both knockouts
-  var WIN_VOL = tile("wvo", "#ff9f4a", "#d1521c", G_COINS);
+  // Each copy gets its own gradient ids (a tile carries two), so a page of
+  // them never repeats an id; the colours and glyphs are the tabs' own.
+  var WIN_ART = {
+    Classic: ["#ffe9a6", "#f2bd3c", big(TAB_TROPHY, 1.14)],
+    Monthly: ["#eaf5ff", "#a8d3ff", big(TAB_CROWN, 1.12)],
+    Pyramid: ["#b985ff", "#7c3aed", TAB_PYR],
+    "Last Manager": ["#474d82", "#23274e", TAB_SKULL],
+    Voluntary: ["#ff9f4a", "#d1521c", G_COINS],
+    ko: ["#ffffff", "#e1e4ee", big(TAB_BALL, 1.12)]
+  };
+  var winMarkN = 0;
   function winMark(comp) {
-    return comp === "Classic" ? TILE.classic : comp === "Monthly" ? TILE.monthly : comp === "Pyramid" ? TILE.pyramid
-      : comp === "Last Manager" ? TILE.lms : comp === "Voluntary" ? WIN_VOL : TILE.h2h;
+    var a = WIN_ART[comp] || WIN_ART.ko;
+    return tile("wm" + (++winMarkN), a[0], a[1], a[2]);
   }
   function winMarks(items) {
     var seen = [], n = {};
