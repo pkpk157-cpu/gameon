@@ -8459,6 +8459,7 @@
     }
 
     box.innerHTML = h;
+    formScroll($("#cmpForm", box));
     $("#cmpGwSel", box).addEventListener("change", function () {
       state.cmpGw = +this.value; drawCompare(ds);
     });
@@ -8480,7 +8481,10 @@
         // as on a profile, the last manager on stays on
         if (sh[k] && !(k === "a" ? sh.b : sh.a)) return;
         sh[k] = !sh[k];
+        var was = box.querySelector("#cmpForm .fscroll.wide");
+        var at = was ? was.scrollLeft : null;
         drawCompare(S.dataset());
+        formScroll($("#cmpForm", box), at);
       });
     }
   }
@@ -9079,8 +9083,21 @@
     // the caption sits above each panel, and the closing position is printed
     // past the end of its line, so both need their own room
     var H = G.top + hP + G.gap + hR + G.foot;
-    var x0 = G.padL + 16, x1 = G.w - G.padR - 16;
+    // As on a profile: each week keeps a column wide enough for what it
+    // carries (two bars with a number over each, and two places), and past
+    // what the card holds the chart scrolls sideways, opening on the latest
+    // week, rather than squeezing the weeks and leaving figures out.
+    var two = sides.length > 1;
+    var COL = two ? 50 : 34, inner = G.w - G.padL - G.padR - 32;
+    var wide = inner / (pts.length - 1) < COL;
+    var W = wide ? G.padL + G.padR + 32 + (pts.length - 1) * COL : G.w;
+    var x0 = G.padL + 16, x1 = W - G.padR - 16;
     function x(i) { return x0 + (i * (x1 - x0)) / (pts.length - 1); }
+    // two bars a week sit apart, so a three-figure number fits over each
+    var step = (x1 - x0) / (pts.length - 1);
+    var bw = two ? Math.min(13, step * 0.27) : Math.min(22, step * 0.62);
+    var off = two ? Math.min(10, step * 0.21) : 0;
+    var barX = function (i, si) { return two ? x(i) + (si === 0 ? -off : off) : x(i); };
 
     var vals = [];
     pts.forEach(function (p) { sides.forEach(function (s) { if (p[s.k]) vals.push(p[s.k].p); }); });
@@ -9099,35 +9116,25 @@
     var rTop = top + hP + G.gap;
     var yR = function (v) { return rTop + 14 + ((v - best) / (worst - best)) * (hR - 34); };
 
-    var bg = barGeom(x, pts.length, sides.length);
     var body = "";
     pts.forEach(function (p, i) {
       sides.forEach(function (s, si) {
         var d = p[s.k];
         if (!d) return;
-        var cx = sides.length > 1
-          ? x(i) - bg.w - 1 + si * (bg.w + 2) + bg.w / 2
-          : x(i);
+        var cx = barX(i, si);
         var yv = yP(d.p), h = Math.abs(zero - yv), y = Math.min(zero, yv);
-        body += '<rect class="bar' + s.k.toUpperCase() + '" x="' + (cx - bg.w / 2).toFixed(1) +
-          '" y="' + y.toFixed(1) + '" width="' + bg.w.toFixed(1) +
+        body += '<rect class="bar' + s.k.toUpperCase() + '" x="' + (cx - bw / 2).toFixed(1) +
+          '" y="' + y.toFixed(1) + '" width="' + bw.toFixed(1) +
           '" height="' + Math.max(1, h).toFixed(1) + '" rx="3"/>';
       });
     });
-    // Every bar carries its own number, each over the bar it belongs to. Past a
-    // dozen gameweeks two numbers a week stops fitting, so the labels thin to
-    // the ends and the extremes the way they do on a single manager's chart.
-    var labP = labelRule(pts, function (p) {
-      return Math.max(p.a ? p.a.p : -Infinity, p.b ? p.b.p : -Infinity);
-    });
+    // Every bar carries its own number, each over the bar it belongs to, every
+    // week: the columns are wide enough for two.
     pts.forEach(function (p, i) {
-      if (!labP(i)) return;
       sides.forEach(function (s, si) {
         var d = p[s.k];
         if (!d) return;
-        var cx = sides.length > 1
-          ? x(i) - bg.w - 1 + si * (bg.w + 2) + bg.w / 2
-          : x(i);
+        var cx = barX(i, si);
         body += '<text class="dlW ' + s.k + '" x="' + cx.toFixed(1) + '" y="' +
           (yP(d.p) - 5).toFixed(1) + '">' + num(d.p) + '</text>';
       });
@@ -9154,11 +9161,7 @@
       // manager instead breaks the moment their lines cross: the one meant to
       // label upwards is now underneath, and the two numbers meet in the
       // middle.
-      var labR = labelRule(pts, function (p) {
-        return -Math.min(p.a && p.a.r ? p.a.r : worst, p.b && p.b.r ? p.b.r : worst);
-      });
       pts.forEach(function (p, i) {
-        if (!labR(i)) return;
         var here = sides.map(function (s) { return { k: s.k, d: p[s.k] }; })
           .filter(function (o) { return o.d && o.d.r; });
         here.sort(function (m, n) { return yR(m.d.r) - yR(n.d.r); });
@@ -9180,17 +9183,18 @@
           '<i class="bar"></i>' + esc(s.n) + '</button>';
       }).join("") + '</div>';
 
-    return '<div class="fchart cmpchart">' + legend +
-      '<svg viewBox="0 0 ' + G.w + ' ' + H + '" role="img" aria-label="Points and league position by gameweek for ' +
+    return '<div class="fchart cmpchart">' + legend + '<div class="fscroll' + (wide ? ' wide' : '') + '">' +
+      '<svg viewBox="0 0 ' + W + ' ' + H + '"' + (wide ? ' style="width:calc(100% * ' + W + ' / ' + G.w + ')"' : '') +
+      ' role="img" aria-label="Points and league position by gameweek for ' +
         esc(aName) + ' and ' + esc(bName) + '">' +
-        caps + body + gwAxis(pts, x, H - 8) +
+        caps + body + gwAxis(pts, x, H - 8, true) +
         gwHits(pts, x, G.top - 10, H - G.foot, function (p) {
           var bits = ["GW" + p.gw];
           if (p.a) bits.push(aName + ": " + num(p.a.p) + (p.a.r ? " · " + ord(p.a.r) : ""));
           if (p.b) bits.push(bName + ": " + num(p.b.p) + (p.b.r ? " · " + ord(p.b.r) : ""));
           return bits.join("  ");
         }) +
-      '</svg></div>';
+      '</svg></div></div>';
   }
 
   // 1st, 2nd, 3rd — a league position reads as a position, not a count.
