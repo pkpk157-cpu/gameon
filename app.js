@@ -6282,6 +6282,7 @@
     var box = $("#pitchBox", host);
     if (box) mountPitch(box, ds, id, state.pitchGw, state.pitchMetric);
     var fbox = $("#formBox", host);
+    formScroll(fbox);
     if (fbox) fbox.addEventListener("click", function (e) {
       var b = e.target.closest("button[data-series]");
       if (!b) return;
@@ -6289,7 +6290,10 @@
       // the last series on cannot be switched off: an empty chart says nothing
       if (show[k] && !Object.keys(show).filter(function (o) { return o !== k && show[o]; }).length) return;
       show[k] = !show[k];
+      var was = fbox.querySelector(".fscroll.wide");
+      var at = was ? was.scrollLeft : null;
       fbox.innerHTML = formChart(K.form(ds, id));
+      formScroll(fbox, at);
     });
   }
 
@@ -8832,8 +8836,8 @@
     });
     return function (i) { return i === 0 || i === pts.length - 1 || i === best || i === worst; };
   }
-  function gwAxis(pts, x, y) {
-    var every = Math.max(1, Math.ceil(pts.length / 7));
+  function gwAxis(pts, x, y, all) {
+    var every = all ? 1 : Math.max(1, Math.ceil(pts.length / 7));
     // "GW3" says what the number is; over a full season there is only room for
     // the number itself, and by then the axis is unmistakable
     var pre = pts.length <= 12 ? "GW" : "";
@@ -8877,9 +8881,16 @@
     var plotH = 162;
     var H = G.top + plotH + G.foot;
     var top = G.top, bot = top + plotH;
-    var x0 = G.padL + 16, x1 = G.w - G.padR - 16;
+    // Each gameweek keeps a column wide enough for its number, its points and
+    // its place. Past what the card holds (nine weeks) the chart grows
+    // sideways and scrolls, opening on the latest week, rather than squeezing
+    // the weeks together and leaving their figures out.
+    var COL = 34, inner = G.w - G.padL - G.padR - 32;
+    var wide = inner / (pts.length - 1) < COL;
+    var W = wide ? G.padL + G.padR + 32 + (pts.length - 1) * COL : G.w;
+    var x0 = G.padL + 16, x1 = W - G.padR - 16;
     function x(i) { return x0 + (i * (x1 - x0)) / (pts.length - 1); }
-    var labelAll = pts.length <= 12;
+    var labelAll = true;
 
     var vals = pts.map(function (p) { return p.p; });
     var hi = Math.max.apply(null, vals), lo = Math.min(0, Math.min.apply(null, vals));
@@ -8903,7 +8914,7 @@
     if (onP) {
       body += '<line class="avg" x1="' + x0 + '" x2="' + x1 + '" y1="' + yP(avg).toFixed(1) +
         '" y2="' + yP(avg).toFixed(1) + '"/>';
-      var labP = labelRule(pts, function (p) { return p.p; });
+      var labP = function () { return labelAll; };
       pts.forEach(function (p, i) {
         var yv = yP(p.p), h = Math.abs(zero - yv), y = Math.min(zero, yv);
         barTop[i] = y;
@@ -8923,18 +8934,21 @@
         seg.push((seg.length ? "L" : "M") + x(i).toFixed(1) + " " + yR(p.r).toFixed(1));
       });
       body += '<path class="lnR" d="' + seg.join(" ") + '"/>';
-      var labR = labelRule(pts, function (p) { return -(p.r || worst); });
+      var labR = function () { return labelAll; };
       pts.forEach(function (p, i) {
         if (!p.r) return;
         var y = yR(p.r);
         body += '<circle class="mkR" cx="' + x(i).toFixed(1) + '" cy="' + y.toFixed(1) + '" r="4"/>';
         if (!labR(i)) return;
-        // Below the dot by default. Where a bar top is close above it the two
-        // numbers would sit on each other, so this one goes above instead —
-        // every label has a surface halo, so either side stays readable.
-        var flip = onP && barTop[i] != null && y <= barTop[i] && (barTop[i] - y) < 26;
-        labels += '<text class="dlR" x="' + x(i).toFixed(1) + '" y="' +
-          (flip ? (y - 9) : (y + 15)).toFixed(1) + '">' + esc(ord(p.r)) + '</text>';
+        // Below the dot by default, above it if that would land on the week's
+        // points figure; if both would, whichever sits further from it. Every
+        // label has a surface halo, so either side of the dot stays readable.
+        var below = y + 15, above = y - 9, at = below;
+        if (onP && barTop[i] != null) {
+          var pY = barTop[i] - 5, clash = function (ty) { return Math.abs(ty - pY) < 12; };
+          if (clash(below)) at = !clash(above) ? above : (Math.abs(above - pY) > Math.abs(below - pY) ? above : below);
+        }
+        labels += '<text class="dlR" x="' + x(i).toFixed(1) + '" y="' + at.toFixed(1) + '">' + esc(ord(p.r)) + '</text>';
       });
     }
 
@@ -8948,15 +8962,24 @@
       { key: "p", label: "Points", mark: "bar", on: onP }
     ].concat(hasR ? [{ key: "r", label: "League position", mark: "dot", on: onR }] : []));
 
-    return '<div class="fchart">' + legend +
-      '<svg viewBox="0 0 ' + G.w + ' ' + H + '" role="img" aria-label="Gameweek points' +
+    // wide: the same scale as a chart that fits, as a share of the card's width
+    return '<div class="fchart">' + legend + '<div class="fscroll' + (wide ? ' wide' : '') + '">' +
+      '<svg viewBox="0 0 ' + W + ' ' + H + '"' + (wide ? ' style="width:calc(100% * ' + W + ' / ' + G.w + ')"' : '') +
+        ' role="img" aria-label="Gameweek points' +
         (hasR ? ' and league position' : '') + ' from GW' + pts[0].gw + ' to GW' + pts[pts.length - 1].gw + '">' +
-        body + labels + axes + gwAxis(pts, x, H - 8) +
+        body + labels + axes + gwAxis(pts, x, H - 8, true) +
         gwHits(pts, x, G.top - 10, bot + 6, function (p) {
           return "GW" + p.gw + ": " + num(p.p) + " pts" +
             (p.r ? " \u00b7 " + ord(p.r) + " of " + num(p.of) : "");
         }) +
-      '</svg></div>';
+      '</svg></div></div>';
+  }
+  // A chart wider than its card opens on the latest gameweek; redrawn (a
+  // series switched on or off) it stays where it was scrolled to.
+  function formScroll(box, keep) {
+    var sc = box && box.querySelector(".fscroll.wide");
+    if (!sc) return;
+    sc.scrollLeft = keep == null ? sc.scrollWidth : keep;
   }
 
   /* One tile of the Gameweek tab across the whole season: a bar per gameweek,

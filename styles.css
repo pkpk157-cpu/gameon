@@ -1692,6 +1692,11 @@ table.t.cmptable.seasons td.num.win .sp { color:var(--good); }
    desktop that made a 934-wide, 600-tall chart with text three times its size.
    It stops growing at a phone-and-a-half and sits in the middle. */
 @media (min-width:700px) { .fchart svg { max-width:560px; margin:0 auto; } }
+/* Form, more weeks than the card holds: it scrolls sideways, weeks never squeezed */
+.fchart .fscroll.wide { overflow-x:auto; overflow-y:hidden; overscroll-behavior-x:contain; -webkit-overflow-scrolling:touch;
+  scrollbar-width:thin; padding-bottom:4px; }
+.fchart .fscroll.wide svg { max-width:none; margin:0; }
+@media (min-width:700px) { .fchart .fscroll.wide { max-width:560px; margin:0 auto; } }
 .fchart .barP { fill:var(--chart-a); }
 .fchart .lnR { fill:none; stroke:var(--chart-b); stroke-width:2; stroke-linejoin:round;
   stroke-linecap:round; vector-effect:non-scaling-stroke; }
