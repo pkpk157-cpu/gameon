@@ -134,8 +134,12 @@ function d1(db) {
   chk(true, "E: the key is remembered in that browser");
   chk(derrs.length === 0, "E: no errors on the worker's page", derrs.join(" | "));
   // the rules page says what is counted
-  await go(E.p, "rules", 800);
-  chk(/counts which tabs are opened/.test(await E.p.evaluate(() => document.querySelector('[data-view="rules"]').textContent)), "the rules page says what is counted");
+  // waits for the page to draw rather than a fixed time: under a loaded
+  // machine 800ms was sometimes not enough, and the check failed on nothing
+  await go(E.p, "rules", 200);
+  const said = await E.p.waitForFunction(() => { const v = document.querySelector('[data-view="rules"]');
+    return v && /counts which tabs are opened/.test(v.textContent); }, null, { timeout: 8000 }).then(() => true, () => false);
+  chk(said, "the rules page says what is counted");
   chk(A.errs.length === 0 && E.errs.length === 0, "no JS errors", A.errs.concat(E.errs).slice(0, 2).join(" | "));
   await A.ctx.close(); await E.ctx.close();
   await b.close(); srv.close();
