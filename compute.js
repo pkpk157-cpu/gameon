@@ -940,10 +940,21 @@
         var d = (ds.h2h && ds.h2h[id]) || {};
         var res = (d.results || []).filter(function (r) { return r.entry; }) // drop FPL "AVERAGE" phantom
           .slice().sort(function (a, b) { return (a.rank || 999) - (b.rank || 999); });
-        var table = res.map(function (r, i) {
+        // A place is FPL's own, counted among real managers: FPL ranks by
+        // points, then points scored, and two level on both share a place.
+        // So it is one more than the managers ahead on those, and two FPL
+        // has level share it rather than the order of the list handing one
+        // of them the place, and the UCL or UEL spot with it, that FPL has
+        // given neither.
+        var table = res.map(function (r) {
+          var above = 0;
+          res.forEach(function (o) {
+            if (o.total > r.total || (o.total === r.total && o.points_for > r.points_for)) above++;
+          });
+          var pos = above + 1;
           return { id: r.entry, name: r.entry_name, player: r.player_name,
                    w: r.matches_won, d: r.matches_drawn, l: r.matches_lost,
-                   pts: r.total, gwPts: r.points_for, pos: i + 1, dest: dest(i) };
+                   pts: r.total, gwPts: r.points_for, pos: pos, dest: dest(pos - 1) };
         });
         // FPL names every one of these "UCL Group N (Game On R1)". The bracket
         // is the site's own bookkeeping and nobody in the league needs it; it
@@ -2817,8 +2828,10 @@
 
     (C.h2h(ds).groups || []).forEach(function (G) {
       if (!G.complete) return;
-      var top = (G.table || [])[0];
-      if (top) (groupWins[+top.id] || (groupWins[+top.id] = [])).push(G.name);
+      // every manager in first place: two FPL has level share it
+      (G.table || []).forEach(function (top) {
+        if (top.pos === 1) (groupWins[+top.id] || (groupWins[+top.id] = [])).push(G.name);
+      });
     });
 
     var P = C.pyramid(ds);
