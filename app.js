@@ -3729,13 +3729,16 @@
         if (matches) {
           var gws = K.fixtureGws(ds);
           if (!state.fxGw || gws.indexOf(+state.fxGw) === -1) {
-            // Open on the first gameweek that has not finished: the live one
-            // while matches are on, otherwise the upcoming one — who you face
-            // next is the question this stage exists to answer. Once the
-            // whole schedule is done, the last gameweek stands.
-            var doneFx = {};
-            K.finishedGws(ds).forEach(function (g) { doneFx[g] = true; });
-            state.fxGw = gws.filter(function (g) { return !doneFx[g]; })[0] || gws[gws.length - 1];
+            // Open on the current gameweek: the latest one whose deadline has
+            // passed, live or finished. The next one takes over only at its
+            // own deadline, when its line-ups lock, not the moment the week
+            // before it ends. Before the first deadline, the first gameweek.
+            var now = Date.now(), dl = {};
+            ((ds.bootstrap && ds.bootstrap.events) || []).forEach(function (e) {
+              if (e.deadline_time) dl[e.id] = Date.parse(e.deadline_time);
+            });
+            var past = gws.filter(function (g) { return dl[g] != null && dl[g] <= now; });
+            state.fxGw = past.length ? past[past.length - 1] : gws[0];
           }
           // One group at a time reads best, and it is the same group on both
           // panels: the one picked for the standings opens here, and a group
