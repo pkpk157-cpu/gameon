@@ -757,7 +757,7 @@ main.wrap.fill { display:flex; flex-direction:column; padding-top:16px; padding-
 main.wrap.fill .view.active { flex:1; min-height:0; display:flex; flex-direction:column; }
 main.wrap.fill #monthPanel, main.wrap.fill #pyrPanel, main.wrap.fill #grpPanel,
 main.wrap.fill #lmsGwPanel, main.wrap.fill #prPanel,
-main.wrap.fill #volPanel { display:contents; }
+main.wrap.fill #volPanel, main.wrap.fill #classicPanel { display:contents; }
 main.wrap.fill .freeze { flex:1; min-height:0; max-height:none; }
 /* A little room at the foot of the scroller so the last row can always clear
    the tab bar, even before the measured heights land on first paint. */

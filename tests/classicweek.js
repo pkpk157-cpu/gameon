@@ -42,6 +42,17 @@ const n = (s) => Number(String(s).replace(/\u2212/g, "-").replace(/[^\d-]/g, "")
     });
     chk(J(season.labels) === J(["Season", "GW" + gw]) && J(season.active) === J([true, false]), w + "px: Season / GW" + gw + " switch, Season on by default", J(season.labels));
     chk(season.oneLine, w + "px: the search and the switch share one line");
+    // the table is its own scrolling box that ends on screen, in both views
+    const scrolls = () => p.evaluate(async () => {
+      const f = document.querySelector(".view.active .freeze");
+      if (!f) return { box: false };
+      f.scrollTop = 0; f.scrollTop = 500; await new Promise((x) => setTimeout(x, 60));
+      const r = { box: true, inside: f.scrollHeight > f.clientHeight + 50, moved: f.scrollTop > 0,
+        onScreen: f.getBoundingClientRect().bottom <= innerHeight + 2 };
+      f.scrollTop = 0; return r;
+    });
+    const sc1 = await scrolls();
+    chk(sc1.box && sc1.inside && sc1.moved && sc1.onScreen, w + "px: the season table scrolls inside the screen", J(sc1));
 
     await p.click('.cweek .segb[data-week="1"]'); await p.waitForTimeout(300);
     const week = await p.evaluate(() => ({
@@ -54,6 +65,8 @@ const n = (s) => Number(String(s).replace(/\u2212/g, "-").replace(/[^\d-]/g, "")
       meta: (document.querySelector(".cweekmeta") || {}).textContent || "",
       pageWide: document.documentElement.scrollWidth > innerWidth + 1 }));
     chk(week.rows.length === ds.managers.length, w + "px: every manager in the week", week.rows.length + " of " + ds.managers.length);
+    const sc2 = await scrolls();
+    chk(sc2.box && sc2.inside && sc2.moved && sc2.onScreen, w + "px: the gameweek table scrolls inside the screen", J(sc2));
     const off = week.rows.filter((r) => n(r.pts) !== n(season.gwCol[r.id]));
     chk(!off.length, w + "px: each manager's points are the season table's GW figure", off.slice(0, 3).map((r) => r.id + " " + r.pts + " vs " + season.gwCol[r.id]).join(" | "));
     const wrongApp = week.rows.filter((r) => n(r.pts) !== C.gwScore(ds, +r.id, gw) || n(r.bench) !== C.gwBench(ds, +r.id, gw));
