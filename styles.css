@@ -1653,6 +1653,14 @@ main.wrap.fill .section-title { flex:none; }
 #monthMeta { margin-left:2px; }
 /* inline search box that sits beside a picker */
 .in.srch { flex:1 1 130px; min-width:110px; max-width:220px; }
+/* Classic: a short search and the Season / this-gameweek switch on one line */
+.classicbar { flex-wrap:nowrap; }
+.classicbar .in.srch { flex:1 1 90px; min-width:0; max-width:none; }
+.classicbar .cweek { flex:0 0 auto; }
+.cweek .segb { flex:0 0 auto; font-size:13.5px; padding:8px 13px; }
+.cweekmeta { display:flex; align-items:center; gap:7px; font-size:12.5px; font-weight:600; color:var(--ink-soft); margin:0 2px 10px; }
+.cweekmeta .livedot { width:7px; height:7px; border-radius:50%; background:var(--accent); flex:0 0 auto; }
+.cweektbl .cwhit { font-size:11px; font-weight:600; color:var(--ink-soft); line-height:1.1; }
 .nohits { margin-top:10px; }
 /* the better season of the two reads green, rank and points together */
 table.t.cmptable.seasons td.num.win .sr { color:var(--good); }

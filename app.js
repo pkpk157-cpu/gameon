@@ -3423,23 +3423,83 @@
     var outAt = {};
     try { outAt = K.lms(ds).eliminatedAt || {}; } catch (e) { outAt = {}; }
     var h = heldNote(ds);
+    // The season table, or the current gameweek on its own: every manager
+    // ranked by what they scored in it. The week is the one whose deadline
+    // has passed most recently, live or finished, and its points are the
+    // ones the season table's GW column shows, so the two always agree.
+    var gw = K.currentGw(ds);
+    var week = !!(state.classicWeek && gw);
+    state.classicWeek = week;
 
-    h += '<label class="field" style="margin-bottom:12px">' +
-      '<input class="in" id="classicSearch" placeholder="Search manager or team…"></label>';
-
-    h += '<div class="freeze"><table class="t classictbl"><thead><tr>' +
-      '<th class="num">#</th><th>Team</th><th class="c-lms" title="Last Manager Standing">LMS</th><th class="num">GW</th><th class="num">Total</th><th class="num c-xp">XP</th>' +
-      '</tr></thead><tbody id="classicBody">' + classicRows(rows, outAt) + '</tbody></table></div>';
+    h += '<div class="pickrow classicbar">' +
+      '<input class="in srch" id="classicSearch" type="search" autocomplete="off" placeholder="Search\u2026" aria-label="Search manager or team">' +
+      (gw ? '<div class="seg cweek" role="tablist">' +
+        '<button type="button" class="segb' + (!week ? ' active' : '') + '" data-week="0" role="tab" aria-selected="' + !week + '">Season</button>' +
+        '<button type="button" class="segb' + (week ? ' active' : '') + '" data-week="1" role="tab" aria-selected="' + week + '">GW' + gw + '</button></div>' : '') +
+      '</div>';
+    h += '<div id="classicPanel"></div>';
 
     host.innerHTML = h;
     var search = $("#classicSearch", host);
-    search.addEventListener("input", function () {
+    // the search matches team and manager names, in either view
+    var match = function (q) {
+      return function (r) { return !q || (r.entryName + " " + r.playerName).toLowerCase().indexOf(q) !== -1; };
+    };
+    var draw = function () {
       var q = search.value.toLowerCase().trim();
-      var filtered = !q ? rows : rows.filter(function (r) {
-        return (r.entryName + " " + r.playerName).toLowerCase().indexOf(q) !== -1;
+      fill("#classicPanel", host, state.classicWeek ? classicWeekPanel(ds, gw, match(q)) : (
+        '<div class="freeze"><table class="t classictbl"><thead><tr>' +
+        '<th class="num">#</th><th>Team</th><th class="c-lms" title="Last Manager Standing">LMS</th><th class="num">GW</th><th class="num">Total</th><th class="num c-xp">XP</th>' +
+        '</tr></thead><tbody id="classicBody">' + classicRows(rows.filter(match(q)), outAt) + '</tbody></table></div>'));
+    };
+    search.addEventListener("input", draw);
+    $all(".cweek .segb", host).forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var on = btn.getAttribute("data-week") === "1";
+        if (on === state.classicWeek) return;
+        state.classicWeek = on;
+        $all(".cweek .segb", host).forEach(function (b) {
+          var a = (b.getAttribute("data-week") === "1") === on;
+          b.classList.toggle("active", a); b.setAttribute("aria-selected", String(a));
+        });
+        if (on) track("classic-week", true);
+        draw();
       });
-      fill("#classicBody", host, classicRows(filtered, outAt));
     });
+    draw();
+  }
+
+  // One gameweek, every manager: points after hits (live while matches are
+  // on), places shared by anyone level, bench points beside them. A hit shows
+  // under the score it came off.
+  function classicWeekPanel(ds, gw, keep) {
+    var status = gwStatusFn(ds)(gw);
+    var list = ds.managers.map(function (m) {
+      var hh = ((ds.history[m.id] || {})[gw] || {}).h || 0;
+      return { id: m.id, entryName: m.entryName, playerName: m.playerName,
+               pts: K.gwScore(ds, m.id, gw), bench: K.gwBench(ds, m.id, gw), hit: hh };
+    }).filter(function (r) { return r.pts != null; });
+    list.sort(function (a, b) { return (b.pts - a.pts) || (b.bench - a.bench) || String(a.entryName).toLowerCase().localeCompare(String(b.entryName).toLowerCase()); });
+    list.forEach(function (r) {
+      var ahead = 0;
+      list.forEach(function (o) { if (o.pts > r.pts) ahead++; });
+      r.pos = ahead + 1;
+    });
+    var note = K.gwAhead(ds, gw)
+      ? '<div class="callout">No GW' + gw + ' match has kicked off yet: these are hits only.</div>'
+      : '';
+    var meta = '<div class="cweekmeta">' + (status === "live" ? '<span class="livedot"></span>Live \u00b7 points move as matches are played'
+      : status === "done" ? 'Final' : 'Provisional') + ' \u00b7 ' + num(list.length) + ' managers</div>';
+    return note + meta + '<div class="freeze"><table class="t cweektbl"><thead><tr>' +
+      '<th class="num">#</th><th>Team</th><th class="num">Points</th><th class="num c-bench">Bench</th>' +
+      '</tr></thead><tbody>' + list.filter(keep || function () { return true; }).map(function (r) {
+        var rc = r.pos <= 3 ? "rk" + r.pos : "";
+        return '<tr' + (isMe(r.id) ? ' class="me"' : '') + '>' +
+          '<td class="num"><span class="r ' + rc + '">' + r.pos + '</span></td>' +
+          '<td class="name" data-entry="' + r.id + '"><span class="who">' + esc(r.entryName) + '</span><div class="mgr">' + esc(r.playerName) + '</div></td>' +
+          '<td class="num"><b>' + num(r.pts) + '</b>' + (r.hit ? '<div class="cwhit">\u2212' + num(r.hit) + '</div>' : '') + '</td>' +
+          '<td class="num c-bench">' + num(r.bench) + '</td></tr>';
+      }).join("") + '</tbody></table></div>';
   }
 
   function classicRows(rows, outAt) {
