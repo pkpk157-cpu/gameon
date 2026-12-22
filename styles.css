@@ -399,6 +399,16 @@ table.t.classictbl .lmsx .hi-ic { width:12px; height:12px; stroke-width:2.6; }
 /* the Classic place before the name: as narrow as its numbers, and the name
    gives up the room it needs on a phone */
 table.t.lmstbl .c-cl { width:1%; white-space:nowrap; }
+/* The elimination line: a red rule along the top of the first safe row, with
+   its name on it. A row marked as yours keeps its bar beside it. */
+table.t.lmstbl tr.cut td { box-shadow:inset 0 2px 0 var(--bad); }
+table.t.lmstbl tr.cut.me td:first-child { box-shadow:inset 3px 0 0 var(--accent), inset 0 2px 0 var(--bad); }
+/* the name sits on the rule, lifted out of the cell's own padding; its words
+   are drawn by CSS, so a search for "line" does not find this row */
+table.t.lmstbl .cutlbl { display:block; height:0; line-height:0; }
+table.t.lmstbl .cutlbl::before { content:"Elimination line"; position:relative; z-index:1; top:-17px; margin-left:-6px;
+  display:inline-block; font-size:9.5px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; line-height:14px; white-space:nowrap;
+  color:var(--bad); background:var(--head-solid); border:1px solid var(--bad); border-radius:999px; padding:0 7px; pointer-events:none; }
 @media (max-width:479px) {
   .freeze table.t.lmstbl th.c-cl, .freeze table.t.lmstbl td.c-cl { padding-left:10px; padding-right:4px; }
   table.t.lmstbl td.name { min-width:104px; max-width:150px; }

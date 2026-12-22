@@ -3723,12 +3723,26 @@
     opts = opts || {};
     var cr = {};
     K.classic(opts.ds || S.dataset()).forEach(function (c) { cr[c.id] = c; });
-    var rows = (g.table || []).map(function (r) {
+    // The elimination line: on the first safe row under the block of those
+    // out (or, live, at risk), so the last manager outside the zone can see
+    // which side of it they are on. Drawn only where the red rows are one
+    // block at the top, which is how the week is ranked.
+    var tbl = g.table || [], cut = -1;
+    for (var ci = 0; ci < tbl.length; ci++) {
+      if (!(tbl[ci].eliminated || tbl[ci].atRisk)) { cut = ci; break; }
+    }
+    if (cut < 1) cut = -1;
+    for (var cj = cut + 1; cut > 0 && cj < tbl.length; cj++) {
+      if (tbl[cj].eliminated || tbl[cj].atRisk) { cut = -1; break; }
+    }
+    var rows = tbl.map(function (r, i) {
       var red = r.eliminated || r.atRisk;
       var nameCls = red ? "who out-name" : "who";
       var played = (r.played == null) ? '<span class="note">—</span>' : (r.played + '/' + (r.playedTotal || 12));
-      return '<tr class="' + (red ? "gone" : "") + (isMe(r.id) ? " me" : "") + '">' + classicRankCell(cr, r.id) +
-        '<td class="name" data-entry="' + r.id + '"><span class="' + nameCls + '">' + esc(r.name) + '</span><div class="mgr">' + esc(r.player) + '</div></td>' +
+      var cls = [red ? "gone" : "", isMe(r.id) ? "me" : "", i === cut ? "cut" : ""].filter(Boolean).join(" ");
+      return '<tr class="' + cls + '">' + classicRankCell(cr, r.id) +
+        '<td class="name" data-entry="' + r.id + '">' + (i === cut ? '<span class="cutlbl" aria-hidden="true"></span>' : '') +
+        '<span class="' + nameCls + '">' + esc(r.name) + '</span><div class="mgr">' + esc(r.player) + '</div></td>' +
         '<td class="num"><b>' + num(r.score) + '</b></td>' +
         '<td class="num">' + played + '</td>' +
         '<td class="num c-bench">' + num(r.bench) + '</td></tr>';
