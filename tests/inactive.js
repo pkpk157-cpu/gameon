@@ -1,0 +1,83 @@
+const GOENV = require("./lib/env.js");
+/* Inactive players. The rule: six or more gameweeks in a row without a
+   transfer, counted back from the latest gameweek whose deadline has passed
+   (FPL banks at most five free transfers). Checked on the league against its
+   own history, at the edges of the rule on a dataset built for it, and on
+   the page: reached from the profile sheet's League group, one line saying
+   these are probably inactive, every listed manager with their reasons, a tap
+   opens their profile, the whole list can be scrolled to, nothing wider than
+   the phone. */
+const { chromium } = require("playwright-core");
+const fs = require("fs"), http = require("http"), path = require("path");
+const APP = GOENV.APP, PORT = 8827;
+const H = require(path.join(APP, "tests/audit/harness.js")).loadCompute();
+const C = H.C, ds = H.ds;
+let fails = 0; const chk = (ok, m, x) => { console.log((ok ? "  ok   " : "  FAIL ") + m + (x ? "  " + x : "")); if (!ok) fails++; };
+const T = { ".html": "text/html", ".js": "application/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".webp": "image/webp", ".png": "image/png" };
+const srv = http.createServer((q, r) => { let u = q.url.split("?")[0]; if (u === "/") u = "/index.html";
+  fs.readFile(path.join(APP, u), (e, b) => { if (e) { r.writeHead(404); r.end(); return; } r.writeHead(200, { "content-type": T[path.extname(u)] || "application/octet-stream" }); r.end(b); }); });
+
+// ---- the rule, on the league as it stands ----
+const R = C.inactive(ds), upTo = C.currentGw(ds);
+const streak = (id) => { const h = ds.history[id] || {}; let n = 0; for (let g = upTo; g >= 1; g--) { if (h[g] && !h[g].tr) n++; else break; } return n; };
+const want = ds.managers.filter((m) => streak(m.id) >= 6).map((m) => m.id).sort();
+chk(R.upTo === upTo && R.rows.map((r) => r.id).sort().join() === want.join(), "league: listed are exactly the " + want.length + " with 6+ gameweeks without a transfer up to GW" + upTo);
+chk(R.rows.every((r, i) => !i || R.rows[i - 1].noTr >= r.noTr), "league: longest without a transfer first");
+chk(R.rows.every((r) => r.noTr === streak(r.id) && /^No transfer (in \d+ gameweeks, since GW\d+|all season \(\d+ gameweeks\))$/.test(r.reasons[0])), "league: the first reason states the streak");
+chk(R.rows.every((r) => (r.since == null) === (r.noTr === upTo)), "league: 'all season' only for one who never made a transfer");
+
+// ---- the edges of the rule ----
+{
+  const d = JSON.parse(JSON.stringify(ds));
+  const ids = d.managers.slice(0, 3).map((m) => m.id);
+  const set = (id, gws) => { for (let g = 1; g <= upTo; g++) if (d.history[id][g]) d.history[id][g].tr = gws.includes(g) ? 1 : 0; };
+  set(ids[0], [upTo - 6]);          // exactly six without
+  set(ids[1], [upTo - 5]);          // five without: banking, not inactive
+  set(ids[2], [upTo]);              // a transfer in the latest week
+  const r = C.inactive(d), got = (id) => r.rows.find((x) => x.id === id);
+  chk(got(ids[0]) && got(ids[0]).noTr === 6 && got(ids[0]).since === upTo - 6, "edge: six gameweeks without is listed, since the right week");
+  chk(!got(ids[1]), "edge: five without is not (FPL banks five)");
+  chk(!got(ids[2]), "edge: a transfer in the latest gameweek clears it");
+}
+
+(async () => {
+  await new Promise((r) => srv.listen(PORT, r));
+  const b = await chromium.launch({ executablePath: GOENV.CHROME });
+  for (const w of [320, 412]) {
+    const c = await b.newContext({ viewport: { width: w, height: 760 }, isMobile: true, hasTouch: true, serviceWorkers: "block" });
+    await c.route((u) => !/localhost/.test(u.toString()), (r) => r.abort());
+    const p = await c.newPage(); const er = []; p.on("pageerror", (e) => er.push(e.message));
+    await p.goto("http://localhost:" + PORT + "/index.html#classic", { waitUntil: "domcontentloaded" });
+    await p.waitForSelector("table.classictbl tbody tr", { timeout: 15000 });
+    await p.click("#barYou"); await p.waitForTimeout(400);
+    const inLeague = await p.evaluate(() => { const b = document.querySelector("#pfInactive"); if (!b) return null;
+      const m = b.closest(".menu"); return { label: b.textContent.trim(), group: m && m.querySelector(".lab-sm") ? m.querySelector(".lab-sm").textContent.trim() : "" }; });
+    chk(inLeague && inLeague.label === "Inactive players" && /^League$/i.test(inLeague.group), w + "px: 'Inactive players' sits in the League group of the menu", JSON.stringify(inLeague));
+    await p.click("#pfInactive"); await p.waitForTimeout(700);
+    const pg = await p.evaluate(() => ({ hash: location.hash, intro: (document.querySelector('[data-view="inactive"] .callout') || {}).textContent || "",
+      rows: [...document.querySelectorAll(".inrow")].map((r) => ({ id: r.getAttribute("data-entry"), who: r.querySelector(".who").textContent,
+        why: [...r.querySelectorAll(".inwhy li")].map((li) => li.textContent) })),
+      pageWide: document.documentElement.scrollWidth > innerWidth + 1 }));
+    chk(pg.hash === "#inactive" && /probably inactive/.test(pg.intro), w + "px: the page opens with the line saying these are probably inactive");
+    chk(pg.rows.length === R.rows.length && pg.rows.every((r, i) => +r.id === R.rows[i].id && r.who === R.rows[i].entryName && r.why.join("|") === R.rows[i].reasons.join("|")),
+      w + "px: every listed manager, in order, with their reasons", pg.rows.length + " rows");
+    chk(!pg.pageWide, w + "px: nothing wider than the phone");
+    // the last row can be scrolled into full view above the tab bar
+    const lastOk = await p.evaluate(async () => { const rows = document.querySelectorAll(".inrow"); if (!rows.length) return true;
+      const last = rows[rows.length - 1]; window.scrollTo(0, document.documentElement.scrollHeight); await new Promise((x) => setTimeout(x, 150));
+      const nav = document.querySelector("nav, .tabbar, #tabs"); const navTop = nav ? nav.getBoundingClientRect().top : innerHeight;
+      return last.getBoundingClientRect().bottom <= navTop + 1; });
+    chk(lastOk, w + "px: the whole list can be scrolled to, the last one clear of the tab bar");
+    if (pg.rows.length) {
+      await p.evaluate(() => window.scrollTo(0, 0));
+      await p.click(".inrow"); await p.waitForTimeout(600);
+      const h = await p.evaluate(() => location.hash);
+      chk(h === "#profile/" + pg.rows[0].id, w + "px: tapping a manager opens their profile", h);
+    }
+    chk(!er.length, w + "px: no JS errors", er.slice(0, 2).join(" | "));
+    await c.close();
+  }
+  await b.close(); srv.close();
+  console.log(fails ? "\nFAILS: " + fails : "\nALL OK");
+  process.exit(fails ? 1 : 0);
+})();

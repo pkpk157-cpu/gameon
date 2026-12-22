@@ -496,6 +496,7 @@
       menuItem("pfWinnings", "coin", "Winnings") +
       menuItem("pfCompare", "h2h", "Head to head") +
       menuItem("pfRules", "book", "Game rules") +
+      menuItem("pfInactive", "sleep", "Inactive players") +
       '</div>';
 
     // 4 — the footballers, as two errands rather than one page with a toggle:
@@ -550,6 +551,7 @@
       $("#" + x[0]).addEventListener("click", function () { go("stats/" + x[1]); });
     });
     $("#pfWinnings").addEventListener("click", function () { go("winnings"); });
+    $("#pfInactive").addEventListener("click", function () { go("inactive"); });
     // Arriving from here, the first side is you — the comparison anyone opening
     // this has in mind. Only the first: whoever you were looking at last is
     // worth keeping in the second box, and if that was you, the page picks
@@ -2115,6 +2117,27 @@
      is still moving is not — the same settled flag every profile already
      shows, so this page and a manager's own XP card can never disagree.
      Ordered most first; level amounts share a place. */
+  /* ---- probably inactive ---- */
+  function renderInactive(host, ds) {
+    if (!ds || !ds.managers || !ds.managers.length) { host.innerHTML = emptyState(); return; }
+    var R = K.inactive(ds);
+    var h = '<div class="callout">These managers are probably inactive: their teams show the signs of being left alone. ' +
+      'It is read from their teams up to GW' + R.upTo + ', not something FPL reports, so a manager could be holding on purpose.</div>';
+    if (!R.rows.length) {
+      h += '<div class="card"><div class="bd"><div class="note">Nobody has gone ' + K.INACTIVE_MIN_GWS +
+        ' gameweeks without a transfer. Everyone looks active.</div></div></div>';
+      host.innerHTML = h; return;
+    }
+    h += '<div class="card"><div class="hd"><h3>' + R.rows.length + (R.rows.length === 1 ? ' manager' : ' managers') + '</h3>' +
+      '<span class="sub">' + K.INACTIVE_MIN_GWS + '+ gameweeks without a transfer</span></div>' +
+      '<div class="inlist">' + R.rows.map(function (r) {
+        return '<div class="inrow' + (isMe(r.id) ? ' me' : '') + '" data-entry="' + r.id + '" role="button" tabindex="0">' +
+          '<div class="inname"><span class="who">' + esc(r.entryName) + '</span><span class="mgr">' + esc(r.playerName) + '</span></div>' +
+          '<ul class="inwhy">' + r.reasons.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join("") + '</ul></div>';
+      }).join("") + '</div></div>';
+    host.innerHTML = h;
+  }
+
   function renderWinnings(host, ds) {
     if (!ds || !ds.managers || !ds.managers.length) { host.innerHTML = emptyState(); return; }
     // Everyone's settled winnings, or the Pyramid: each finished mini-season's
@@ -3004,7 +3027,7 @@
     var view = parts[0];
     var known = TABS.map(function (t) { return t.id; })
       .concat(["rules", "settings", "profile", "compare", "stats", "prices", "chips", "pl",
-               "winnings", "gwstatus", "vol", "player", "fpl", "market", "bans", "news"]);
+               "winnings", "gwstatus", "vol", "player", "fpl", "market", "bans", "news", "inactive"]);
     if (known.indexOf(view) === -1) {
       // A bookmark or a cached hash for a view that no longer exists: show the
       // league, and correct the address so a reload does not repeat the detour.
@@ -3122,7 +3145,7 @@
   // idle; coming back draws it afresh, as it always did. Measured with the
   // CPU slowed to a mid-range phone's: a return to Classic 0.67s to 0.30s.
   var LIGHT_VIEWS = { classic: 1, monthly: 1, lms: 1, pyramid: 1, h2h: 1, stats: 1, prices: 1,
-                      pl: 1, gwstatus: 1, winnings: 1, chips: 1, rules: 1, market: 1, bans: 1 };
+                      pl: 1, gwstatus: 1, winnings: 1, chips: 1, rules: 1, market: 1, bans: 1, inactive: 1 };
   var trimDue = false;
   function trimLater() {
     if (trimDue) return;
@@ -3156,6 +3179,7 @@
     fpl:     { t: "FPL" },
     winnings:{ t: "Winnings" },
     gwstatus:{ t: "Gameweek status" },
+    inactive:{ t: "Inactive players" },
     vol:     { t: "Game On Voluntary", topic: "voluntary" },
     news:    { t: "FPL news" },
     // the bar carries his name, so the page body never repeats it
@@ -3166,7 +3190,7 @@
   // Sub-views carry a back arrow in the bar; a profile also puts the manager's
   // team and name there, so the page body never repeats them.
   var SUB_VIEWS = ["profile", "rules", "compare", "stats", "settings", "prices", "chips", "pl",
-                   "winnings", "gwstatus", "vol", "player", "fpl", "market", "bans", "news"];
+                   "winnings", "gwstatus", "vol", "player", "fpl", "market", "bans", "news", "inactive"];
   function updateBanner() {
     var m = VIEW_META[state.view] || { t: "Game On V12" };
     var title = m.t, sub = "";
@@ -3328,6 +3352,7 @@
     if (state.view === "fpl") return renderFpl(host, S.dataset());
     if (state.view === "winnings") return renderWinnings(host, S.dataset());
     if (state.view === "gwstatus") return renderGwStatus(host, S.dataset());
+    if (state.view === "inactive") return renderInactive(host, S.dataset());
     if (state.view === "market") return renderMarket(host, S.dataset());
     if (state.view === "bans") return renderBans(host, S.dataset());
     if (state.view === "vol") return renderVoluntary(host, S.dataset());

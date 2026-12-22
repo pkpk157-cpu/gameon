@@ -1028,6 +1028,58 @@
   }
 
   C.nm = nm; C.pl = pl;
+
+  /* ---- Probably inactive ------------------------------------------------
+     FPL says nothing about who has stopped playing, but a team left alone
+     shows it. The test is transfers: FPL banks at most five free ones, so six
+     or more gameweeks in a row without a transfer means free transfers going
+     to waste. Counted back from the latest gameweek whose deadline has passed
+     (its transfers are settled then). Beside that, as reasons and not as the
+     test: the same captain week after week, starters in the last three
+     finished gameweeks who scored nothing (anyone who plays gets a point),
+     and no chip played. Longest without a transfer first. */
+  C.INACTIVE_MIN_GWS = 6;
+  C.inactive = function (ds) {
+    if (!ds || !ds.managers || !ds.bootstrap) return { rows: [], upTo: null };
+    var upTo = C.currentGw(ds);
+    if (!upTo) return { rows: [], upTo: null };
+    var done = C.finishedGws(ds), recent = done.slice(-3);
+    var picks = ds.picks || {}, pts = ds.livePoints || {};
+    var capOf = function (gw, id) {
+      var pk = (picks[gw] || {})[id];
+      if (!pk || !pk.p) return null;
+      for (var i = 0; i < pk.p.length; i++) if (pk.p[i][2]) return pk.p[i][0];
+      return null;
+    };
+    var rows = [];
+    ds.managers.forEach(function (m) {
+      var h = (ds.history || {})[m.id] || {};
+      var noTr = 0, g;
+      for (g = upTo; g >= 1; g--) { if (h[g] && !h[g].tr) noTr++; else break; }
+      if (noTr < C.INACTIVE_MIN_GWS) return;
+      var since = g >= 1 && h[g] ? g : null;           // the last gameweek with a transfer, if any
+      var sameCap = 1, c0 = capOf(upTo, m.id);
+      if (c0 == null) sameCap = 0;
+      else for (g = upTo - 1; g >= 1; g--) { if (capOf(g, m.id) === c0) sameCap++; else break; }
+      var blanks = 0, starters = 0;
+      recent.forEach(function (gw) {
+        var pk = (picks[gw] || {})[m.id];
+        if (!pk || !pk.p) return;
+        pk.p.slice(0, 11).forEach(function (x) { starters++; if (!((pts[gw] || {})[x[0]])) blanks++; });
+      });
+      var chips = ((ds.chips || {})[m.id] || []).length;
+      var reasons = [];
+      reasons.push(since ? "No transfer in " + noTr + " gameweeks, since GW" + since
+                         : "No transfer all season (" + noTr + " gameweeks)");
+      if (sameCap >= 4) reasons.push("Same captain for " + sameCap + " gameweeks");
+      if (recent.length && blanks >= 3) reasons.push(blanks + " starters scored nothing in the last " + recent.length + " gameweeks");
+      if (!chips) reasons.push("No chip played");
+      rows.push({ id: m.id, entryName: m.entryName, playerName: m.playerName, noTr: noTr, since: since,
+                  sameCap: sameCap, blanks: blanks, recent: recent.length, chips: chips, reasons: reasons });
+    });
+    rows.sort(function (a, b) { return (b.noTr - a.noTr) || (b.sameCap - a.sameCap) || COLL_CMP(a.entryName, b.entryName); });
+    return { rows: rows, upTo: upTo };
+  };
   /* ---- Per-manager profile across all competitions --------------------- */
   C.managerProfile = function (ds, id) {
     id = +id;
