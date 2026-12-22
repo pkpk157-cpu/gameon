@@ -3718,6 +3718,11 @@
     var rc = c.computedRank <= 3 ? "rk" + c.computedRank : "";
     return '<td class="num c-cl"><span class="r ' + rc + '">' + c.computedRank + '</span></td>';
   }
+  // A zone's edge in a table: the row it sits on carries a rule along its top
+  // (tr.cut), and this, inside the row's name cell, puts the zone's name on
+  // the rule, centred across the table, arrows pointing into the zone. Its
+  // words are drawn by CSS, so a search does not find them.
+  function zoneLine(kind) { return '<span class="cutlbl" aria-hidden="true"></span>'; }
   function lmsGwTable(g, opts) {
     if (!g) return '';
     opts = opts || {};
@@ -3739,15 +3744,15 @@
       var red = r.eliminated || r.atRisk;
       var nameCls = red ? "who out-name" : "who";
       var played = (r.played == null) ? '<span class="note">—</span>' : (r.played + '/' + (r.playedTotal || 12));
-      var cls = [red ? "gone" : "", isMe(r.id) ? "me" : "", i === cut ? "cut" : ""].filter(Boolean).join(" ");
+      var cls = [red ? "gone" : "", isMe(r.id) ? "me" : "", i === cut ? "cut cut-elim" : ""].filter(Boolean).join(" ");
       return '<tr class="' + cls + '">' + classicRankCell(cr, r.id) +
-        '<td class="name" data-entry="' + r.id + '">' + (i === cut ? '<span class="cutlbl" aria-hidden="true"></span>' : '') +
+        '<td class="name" data-entry="' + r.id + '">' + (i === cut ? zoneLine("elim") : '') +
         '<span class="' + nameCls + '">' + esc(r.name) + '</span><div class="mgr">' + esc(r.player) + '</div></td>' +
         '<td class="num"><b>' + num(r.score) + '</b></td>' +
         '<td class="num">' + played + '</td>' +
         '<td class="num c-bench">' + num(r.bench) + '</td></tr>';
     }).join("");
-    return '<div class="freeze"><table class="t lmstbl"><thead><tr><th class="num c-cl" title="Place in the Classic" aria-label="Classic rank">CL</th><th>Team</th><th class="num">GW pts</th><th class="num">Played</th><th class="num c-bench">Bench</th></tr></thead><tbody>' +
+    return '<div class="freeze"><table class="t lmstbl zlines"><thead><tr><th class="num c-cl" title="Place in the Classic" aria-label="Classic rank">CL</th><th>Team</th><th class="num">GW pts</th><th class="num">Played</th><th class="num c-bench">Bench</th></tr></thead><tbody>' +
       rows + '</tbody></table></div>';
   }
 
@@ -4175,22 +4180,35 @@
     var at = order.indexOf(div.key);
     var canRise = at > 0;
     var canFall = at !== -1 && at < order.length - 1;
-    var body = div.rows.map(function (r) {
+    // The zone lines: promotion under the last promoted row, relegation over
+    // the first relegated one. Places only rise down the table, so each zone
+    // is one block and each line has one row to sit on.
+    var promoAt = -1, relegAt = -1;
+    div.rows.forEach(function (r, i) {
       var top = canRise && r.pos <= pcfg.promoteCount;
       var bot = canFall && r.pos > div.rows.length - pcfg.relegateCount;
-      var zone = top ? "zone-top" : (bot ? "zone-bot" : "");
+      if (canRise && promoAt === -1 && i > 0 && !top) promoAt = i;
+      if (canFall && relegAt === -1 && bot && i > 0) relegAt = i;
+    });
+    if (relegAt !== -1 && relegAt === promoAt) promoAt = -1;
+    var body = div.rows.map(function (r, i) {
+      var top = canRise && r.pos <= pcfg.promoteCount;
+      var bot = canFall && r.pos > div.rows.length - pcfg.relegateCount;
+      var zone = (top ? "zone-top" : (bot ? "zone-bot" : "")) +
+        (i === promoAt ? " cut cut-promo" : i === relegAt ? " cut cut-releg" : "");
       // Promotion and relegation are said by the row's tint and a bar at its
       // edge, the way "you" is; the arrow pill that used to follow the name
       // said the same thing a second time and pushed long names into an
       // ellipsis to do it.
       var rc = r.pos <= 3 ? "rk" + r.pos : "";
       return '<tr class="' + zone + (isMe(r.id) ? ' me' : '') + '"><td class="num"><span class="r ' + rc + '">' + r.pos + '</span></td>' +
-        '<td class="name" data-entry="' + r.id + '"><span class="who">' + esc(r.name) + '</span><div class="mgr">' + esc(r.player) + '</div></td>' +
+        '<td class="name" data-entry="' + r.id + '">' + (i === promoAt || i === relegAt ? zoneLine() : '') +
+        '<span class="who">' + esc(r.name) + '</span><div class="mgr">' + esc(r.player) + '</div></td>' +
         '<td class="num"><b>' + num(r.score) + '</b></td><td class="num">' +
         (r.prize ? '<span class="prize">' + xp(r.prize) + '</span>' : '') + '</td></tr>';
     }).join("");
     if (!div.rows.length) return '<div class="callout">No managers assigned to this division.</div>';
-    return '<div class="freeze"><table class="t"><thead><tr><th class="num">#</th><th>Team</th><th class="num">Points</th><th class="num">XP</th></tr></thead><tbody>' + body + '</tbody></table></div>';
+    return '<div class="freeze"><table class="t zlines"><thead><tr><th class="num">#</th><th>Team</th><th class="num">Points</th><th class="num">XP</th></tr></thead><tbody>' + body + '</tbody></table></div>';
   }
 
   /* ====================================================================== */
