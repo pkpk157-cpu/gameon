@@ -98,7 +98,13 @@ jobs:
         run: rm -rf tests
       - if: steps.fetch.outputs.skip != 'true'
         uses: actions/configure-pages@v5
+      # The artifact upload takes a few seconds (1-5s over sixty runs). On 21
+      # December it hung for thirty minutes, to the job's own limit, holding
+      # the pages lock while six fresher updates queued behind it and were
+      # cancelled. Five minutes is sixty times the slowest normal upload; a
+      # hang now ends there and the next run, five minutes on, publishes.
       - if: steps.fetch.outputs.skip != 'true'
+        timeout-minutes: 5
         uses: actions/upload-pages-artifact@v3
         with:
           path: "."
