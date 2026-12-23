@@ -2900,19 +2900,7 @@ table.t.flstand .flpos { font-variant-numeric:tabular-nums; font-weight:700; }
   .rp-stack { max-width:none; }
 }
 
-/* Inactive players: a name, then the reasons under it */
-.inlist { display:flex; flex-direction:column; }
-.inrow { padding:12px 16px; border-top:1px solid var(--line); cursor:pointer; }
-.inrow:first-child { border-top:0; }
-.inrow.me { background:var(--accent-wash); box-shadow:inset 3px 0 0 var(--accent); }
-.inname { display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 8px; }
-.inname .who { font-weight:700; }
-.inname .mgr { font-size:12px; color:var(--ink-faint); }
-.inwhy { margin:6px 0 0; padding:0 0 0 16px; font-size:12.5px; color:var(--ink-soft); line-height:1.45; }
-.inwhy li::marker { color:var(--bad); }
 .acttbl .acthit { font-size:11px; font-weight:600; color:var(--ink-faint); line-height:1.1; }
-.inhd { flex-wrap:wrap; row-gap:2px; }
-.inhd h3 { white-space:nowrap; }
 table.t.acttbl .c-cl { width:1%; white-space:nowrap; }
 table.t.acttbl .lw { display:inline; }
 table.t.acttbl .sw { display:none; }
@@ -2924,3 +2912,12 @@ table.t.acttbl .sw { display:none; }
   table.t.acttbl td.name { min-width:0; max-width:calc(100vw - 222px); }
   table.t.acttbl td.name .who, table.t.acttbl td.name .mgr { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 }
+/* Inactive: the signs in columns; a heading may take two lines */
+table.t.intbl th.num { white-space:normal; line-height:1.2; vertical-align:bottom; }
+@media (max-width:419px) {
+  .freeze table.t.intbl th.num, .freeze table.t.intbl td.num { padding-left:7px; padding-right:7px; }
+  .freeze table.t.intbl th:first-child, .freeze table.t.intbl td:first-child { padding-left:12px; }
+  table.t.intbl td.name { min-width:0; max-width:calc(100vw - 214px); }
+  table.t.intbl td.name .who, table.t.intbl td.name .mgr { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+}
+#actPanel .callout + .pylead { margin-top:12px; }

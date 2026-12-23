@@ -8,8 +8,8 @@ const GOENV = require("./lib/env.js");
    (FPL banks at most five free transfers). Checked on the league against its
    own history, at the edges of the rule on a dataset built for it, and on
    the page: reached from the profile sheet's League group, one line saying
-   these are probably inactive, every listed manager with their reasons, a tap
-   opens their profile, the whole list can be scrolled to, nothing wider than
+   these are probably inactive, every listed manager with their last transfer,
+   captain and chips in columns, a tap opens their profile, the whole list can be scrolled to, nothing wider than
    the phone. An old #inactive link opens the Inactive tab. */
 const { chromium } = require("playwright-core");
 const fs = require("fs"), http = require("http"), path = require("path");
@@ -27,7 +27,7 @@ const streak = (id) => { const h = ds.history[id] || {}; let n = 0; for (let g =
 const want = ds.managers.filter((m) => streak(m.id) >= 6).map((m) => m.id).sort();
 chk(R.upTo === upTo && R.rows.map((r) => r.id).sort().join() === want.join(), "league: listed are exactly the " + want.length + " with 6+ gameweeks without a transfer up to GW" + upTo);
 chk(R.rows.every((r, i) => !i || R.rows[i - 1].noTr >= r.noTr), "league: longest without a transfer first");
-chk(R.rows.every((r) => r.noTr === streak(r.id) && /^No transfer (in \d+ gameweeks, since GW\d+|all season \(\d+ gameweeks\))$/.test(r.reasons[0])), "league: the first reason states the streak");
+chk(R.rows.every((r) => r.noTr === streak(r.id)), "league: each streak is the manager's own");
 chk(R.rows.every((r) => (r.since == null) === (r.noTr === upTo)), "league: 'all season' only for one who never made a transfer");
 
 // ---- active: transfers and hits, Wildcard and Free Hit weeks left out ----
@@ -100,27 +100,38 @@ chk(R.rows.every((r) => (r.since == null) === (r.noTr === upTo)), "league: 'all 
     chk(ranked(a2.rows, "hits"), w + "px: tapping Hits ranks by hits");
     await p.click('[data-atab="inactive"]'); await p.waitForTimeout(400);
     const pg = await p.evaluate(() => ({ hash: location.hash, intro: (document.querySelector('[data-view="activity"] .callout') || {}).textContent || "",
-      rows: [...document.querySelectorAll(".inrow")].map((r) => ({ id: r.getAttribute("data-entry"), who: r.querySelector(".who").textContent,
-        why: [...r.querySelectorAll(".inwhy li")].map((li) => li.textContent) })),
+      heads: [...document.querySelectorAll(".intbl thead th")].map((th) => th.textContent.trim()),
+      rows: [...document.querySelectorAll(".intbl tbody tr")].map((tr) => ({ id: tr.querySelector("[data-entry]").getAttribute("data-entry"),
+        who: tr.querySelector(".who").textContent, cells: [...tr.querySelectorAll("td.num")].map((td) => td.textContent.trim()) })),
+      fits: (() => { const f = document.querySelector('[data-view="activity"] .freeze'); return !!f && f.scrollWidth <= f.clientWidth + 1; })(),
       pageWide: document.documentElement.scrollWidth > innerWidth + 1 }));
     chk(pg.hash === "#activity/inactive" && /probably inactive/.test(pg.intro), w + "px: the Inactive tab opens with the line saying these are probably inactive");
-    chk(pg.rows.length === R.rows.length && pg.rows.every((r, i) => +r.id === R.rows[i].id && r.who === R.rows[i].entryName && r.why.join("|") === R.rows[i].reasons.join("|")),
-      w + "px: every listed manager, in order, with their reasons", pg.rows.length + " rows");
-    chk(!pg.pageWide, w + "px: nothing wider than the phone");
-    // the last row can be scrolled into full view above the tab bar
-    const lastOk = await p.evaluate(async () => { const rows = document.querySelectorAll(".inrow"); if (!rows.length) return true;
-      const last = rows[rows.length - 1]; window.scrollTo(0, document.documentElement.scrollHeight); await new Promise((x) => setTimeout(x, 150));
-      const nav = document.querySelector("nav, .tabbar, #tabs"); const navTop = nav ? nav.getBoundingClientRect().top : innerHeight;
-      return last.getBoundingClientRect().bottom <= navTop + 1; });
+    chk(JSON.stringify(pg.heads) === JSON.stringify(["Team", "Last transfer", "Captain since", "Chips"]), w + "px: headed Team, Last transfer, Captain since, Chips", pg.heads.join(","));
+    // each row against the manager's own history, picks and chips
+    const capOf = (gw, id) => { const pk = (ds.picks[gw] || {})[id]; const c = pk && pk.p.find((x) => x[2]); return c ? c[0] : null; };
+    const rowOk = (r, i) => {
+      const id = +r.id, h = ds.history[id] || {}; let last = null; for (let g = upTo; g >= 1; g--) if (h[g] && h[g].tr) { last = g; break; }
+      const c0 = capOf(upTo, id); let since = upTo; while (since > 1 && c0 != null && capOf(since - 1, id) === c0) since--;
+      return id === R.rows[i].id && r.who === R.rows[i].entryName &&
+        r.cells[0] === (last ? "GW" + last : "None") && r.cells[1] === (c0 != null ? "GW" + since : "\u2014") &&
+        r.cells[2] === String((ds.chips[id] || []).length);
+    };
+    chk(pg.rows.length === R.rows.length && pg.rows.every(rowOk), w + "px: every listed manager, in order, with their last transfer, captain and chips", pg.rows.length + " rows");
+    chk(!pg.pageWide && pg.fits, w + "px: every column on screen, nothing wider than the phone");
+    // the last row can be scrolled into full view
+    const lastOk = await p.evaluate(async () => { const f = document.querySelector('[data-view="activity"] .freeze'); const rows = document.querySelectorAll(".intbl tbody tr"); if (!rows.length) return true;
+      f.scrollTop = f.scrollHeight; window.scrollTo(0, document.documentElement.scrollHeight); await new Promise((x) => setTimeout(x, 150));
+      const last = rows[rows.length - 1], nav = document.querySelector("nav, .tabbar, #tabs"); const navTop = nav ? nav.getBoundingClientRect().top : innerHeight;
+      return last.getBoundingClientRect().bottom <= Math.min(navTop, f.getBoundingClientRect().bottom) + 1; });
     chk(lastOk, w + "px: the whole list can be scrolled to, the last one clear of the tab bar");
     if (pg.rows.length) {
-      await p.evaluate(() => window.scrollTo(0, 0));
-      await p.click(".inrow"); await p.waitForTimeout(600);
+      await p.evaluate(() => { window.scrollTo(0, 0); const f = document.querySelector('[data-view="activity"] .freeze'); if (f) f.scrollTop = 0; });
+      await p.click(".intbl tbody td.name"); await p.waitForTimeout(600);
       const h = await p.evaluate(() => location.hash);
       chk(h === "#profile/" + pg.rows[0].id, w + "px: tapping a manager opens their profile", h);
     }
     await p.goto("http://localhost:" + PORT + "/index.html#inactive", { waitUntil: "domcontentloaded" }); await p.waitForTimeout(900);
-    const old = await p.evaluate(() => ({ hash: location.hash, tab: (document.querySelector("[data-atab].on") || {}).textContent, rows: document.querySelectorAll(".inrow").length }));
+    const old = await p.evaluate(() => ({ hash: location.hash, tab: (document.querySelector("[data-atab].on") || {}).textContent, rows: document.querySelectorAll(".intbl tbody tr").length }));
     chk(old.hash === "#activity/inactive" && old.tab === "Inactive" && old.rows === R.rows.length, w + "px: an old #inactive link opens the Inactive tab", JSON.stringify(old));
     chk(!er.length, w + "px: no JS errors", er.slice(0, 2).join(" | "));
     await c.close();

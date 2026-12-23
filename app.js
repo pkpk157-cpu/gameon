@@ -2203,13 +2203,20 @@
         ' gameweeks without a transfer. Everyone looks active.</div></div></div>';
       host.innerHTML = h; return;
     }
-    h += '<div class="card"><div class="hd inhd"><h3>' + R.rows.length + (R.rows.length === 1 ? ' manager' : ' managers') + '</h3>' +
-      '<span class="sub">' + K.INACTIVE_MIN_GWS + '+ gameweeks without a transfer</span></div>' +
-      '<div class="inlist">' + R.rows.map(function (r) {
-        return '<div class="inrow' + (isMe(r.id) ? ' me' : '') + '" data-entry="' + r.id + '" role="button" tabindex="0">' +
-          '<div class="inname"><span class="who">' + esc(r.entryName) + '</span><span class="mgr">' + esc(r.playerName) + '</span></div>' +
-          '<ul class="inwhy">' + r.reasons.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join("") + '</ul></div>';
-      }).join("") + '</div></div>';
+    // One row a manager, the signs in columns: the gameweek of their last
+    // transfer, the gameweek their captain has held the armband since, and
+    // how many chips they have played. Longest without a transfer first.
+    h += '<div class="note pylead">' + R.rows.length + (R.rows.length === 1 ? ' manager has' : ' managers have') +
+      ' gone ' + K.INACTIVE_MIN_GWS + ' or more gameweeks without a transfer.</div>';
+    h += '<div class="freeze"><table class="t intbl"><thead><tr><th>Team</th>' +
+      '<th class="num">Last transfer</th><th class="num">Captain since</th><th class="num">Chips</th>' +
+      '</tr></thead><tbody>' + R.rows.map(function (r) {
+        return '<tr' + (isMe(r.id) ? ' class="me"' : '') + '>' +
+          '<td class="name" data-entry="' + r.id + '"><span class="who">' + esc(r.entryName) + '</span><div class="mgr">' + esc(r.playerName) + '</div></td>' +
+          '<td class="num">' + (r.since ? 'GW' + r.since : 'None') + '</td>' +
+          '<td class="num">' + (r.capSince ? 'GW' + r.capSince : '\u2014') + '</td>' +
+          '<td class="num">' + num(r.chips) + '</td></tr>';
+      }).join("") + '</tbody></table></div>';
     host.innerHTML = h;
   }
 

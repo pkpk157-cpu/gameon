@@ -1104,7 +1104,8 @@
       if (recent.length && blanks >= 3) reasons.push(blanks + " starters scored nothing in the last " + recent.length + " gameweeks");
       if (!chips) reasons.push("No chip played");
       rows.push({ id: m.id, entryName: m.entryName, playerName: m.playerName, noTr: noTr, since: since,
-                  sameCap: sameCap, blanks: blanks, recent: recent.length, chips: chips, reasons: reasons });
+                  sameCap: sameCap, capSince: sameCap ? upTo - sameCap + 1 : null,
+                  blanks: blanks, recent: recent.length, chips: chips, reasons: reasons });
     });
     rows.sort(function (a, b) { return (b.noTr - a.noTr) || (b.sameCap - a.sameCap) || COLL_CMP(a.entryName, b.entryName); });
     return { rows: rows, upTo: upTo };
