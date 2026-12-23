@@ -496,7 +496,7 @@
       menuItem("pfWinnings", "coin", "Winnings") +
       menuItem("pfCompare", "h2h", "Head to head") +
       menuItem("pfRules", "book", "Game rules") +
-      menuItem("pfInactive", "sleep", "Inactive players") +
+      menuItem("pfActivity", "users", "Active / Inactive") +
       '</div>';
 
     // 4 — the footballers, as two errands rather than one page with a toggle:
@@ -551,7 +551,7 @@
       $("#" + x[0]).addEventListener("click", function () { go("stats/" + x[1]); });
     });
     $("#pfWinnings").addEventListener("click", function () { go("winnings"); });
-    $("#pfInactive").addEventListener("click", function () { go("inactive"); });
+    $("#pfActivity").addEventListener("click", function () { go("activity"); });
     // Arriving from here, the first side is you — the comparison anyone opening
     // this has in mind. Only the first: whoever you were looking at last is
     // worth keeping in the second box, and if that was you, the page picks
@@ -2117,9 +2117,77 @@
      is still moving is not — the same settled flag every profile already
      shows, so this page and a manager's own XP card can never disagree.
      Ordered most first; level amounts share a place. */
+  /* ---- active / inactive ---- */
+  // Two lists on one page, a tab each: who deals most, and who has stopped.
+  function renderActivity(host, ds) {
+    if (!ds || !ds.managers || !ds.managers.length) { host.innerHTML = emptyState(); return; }
+    if (state.actTab !== "inactive") state.actTab = "active";
+    var tabs = '<div class="pseg psegwide" role="tablist" id="actTab">' +
+      [["active", "Active"], ["inactive", "Inactive"]].map(function (t) {
+        return '<button type="button" role="tab" data-atab="' + t[0] + '"' +
+          (state.actTab === t[0] ? ' class="on" aria-selected="true"' : ' aria-selected="false"') + '>' + esc(t[1]) + '</button>';
+      }).join("") + '</div>';
+    host.innerHTML = tabs + '<div id="actPanel"></div>';
+    var panel = $("#actPanel", host);
+    if (state.actTab === "inactive") renderInactive(panel, ds); else renderActive(panel, ds);
+    $all("[data-atab]", host).forEach(function (b) {
+      b.addEventListener("click", function () {
+        var want = b.getAttribute("data-atab");
+        if (want === state.actTab) return;
+        state.actTab = want;
+        try { history.replaceState(null, "", want === "inactive" ? "#activity/inactive" : "#activity"); } catch (e) { }
+        renderActivity(host, ds);
+      });
+    });
+  }
+
+  // Most active: every manager's transfers and hits, ranked by whichever of
+  // the two the reader taps; a place is shared by anyone level on it.
+  function renderActive(host, ds) {
+    var A = K.activity(ds);
+    if (state.actSort !== "hits") state.actSort = "transfers";
+    var key = state.actSort, other = key === "hits" ? "transfers" : "hits";
+    var rows = A.rows.slice().sort(function (a, b) {
+      return (b[key] - a[key]) || (b[other] - a[other]) ||
+        String(a.entryName).toLowerCase().localeCompare(String(b.entryName).toLowerCase());
+    });
+    rows.forEach(function (r) {
+      var ahead = 0;
+      rows.forEach(function (o) { if (o[key] > r[key]) ahead++; });
+      r.pos = ahead + 1;
+    });
+    var th = function (k, label) {
+      var on = k === key;
+      return '<th class="num sortable' + (on ? ' sorted' : '') + '" data-asort="' + k + '" role="button" tabindex="0" aria-sort="' +
+        (on ? 'descending' : 'none') + '">' + esc(label) + '<span class="sarrow">' + (on ? '\u2193' : '') + '</span></th>';
+    };
+    var h = '<div class="note pylead">Transfers made week to week up to GW' + A.upTo +
+      ', leaving out Wildcard and Free Hit weeks. A hit is an extra transfer paid for at \u22124. Tap a heading to rank by it.</div>';
+    h += '<div class="freeze"><table class="t acttbl"><thead><tr><th class="num">#</th><th>Team</th>' +
+      th("transfers", "Transfers") + th("hits", "Hits") + '</tr></thead><tbody>' +
+      rows.map(function (r) {
+        var rc = r.pos <= 3 ? "rk" + r.pos : "";
+        return '<tr' + (isMe(r.id) ? ' class="me"' : '') + '><td class="num"><span class="r ' + rc + '">' + r.pos + '</span></td>' +
+          '<td class="name" data-entry="' + r.id + '"><span class="who">' + esc(r.entryName) + '</span><div class="mgr">' + esc(r.playerName) + '</div></td>' +
+          '<td class="num">' + (key === "transfers" ? '<b>' + num(r.transfers) + '</b>' : num(r.transfers)) + '</td>' +
+          '<td class="num">' + (key === "hits" ? '<b>' + num(r.hits) + '</b>' : num(r.hits)) +
+            (r.hitPts ? '<div class="acthit">\u2212' + num(r.hitPts) + ' pts</div>' : '') + '</td></tr>';
+      }).join("") + '</tbody></table></div>';
+    host.innerHTML = h;
+    var hit = function (el) {
+      var k = el.getAttribute("data-asort");
+      if (k === state.actSort) return;
+      state.actSort = k;
+      renderActive(host, ds);
+    };
+    $all("th[data-asort]", host).forEach(function (el) {
+      el.addEventListener("click", function () { hit(el); });
+      el.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); hit(el); } });
+    });
+  }
+
   /* ---- probably inactive ---- */
   function renderInactive(host, ds) {
-    if (!ds || !ds.managers || !ds.managers.length) { host.innerHTML = emptyState(); return; }
     var R = K.inactive(ds);
     var h = '<div class="callout">These managers are probably inactive: their teams show the signs of being left alone. ' +
       'It is read from their teams up to GW' + R.upTo + ', not something FPL reports, so a manager could be holding on purpose.</div>';
@@ -2128,7 +2196,7 @@
         ' gameweeks without a transfer. Everyone looks active.</div></div></div>';
       host.innerHTML = h; return;
     }
-    h += '<div class="card"><div class="hd"><h3>' + R.rows.length + (R.rows.length === 1 ? ' manager' : ' managers') + '</h3>' +
+    h += '<div class="card"><div class="hd inhd"><h3>' + R.rows.length + (R.rows.length === 1 ? ' manager' : ' managers') + '</h3>' +
       '<span class="sub">' + K.INACTIVE_MIN_GWS + '+ gameweeks without a transfer</span></div>' +
       '<div class="inlist">' + R.rows.map(function (r) {
         return '<div class="inrow' + (isMe(r.id) ? ' me' : '') + '" data-entry="' + r.id + '" role="button" tabindex="0">' +
@@ -3027,7 +3095,13 @@
     var view = parts[0];
     var known = TABS.map(function (t) { return t.id; })
       .concat(["rules", "settings", "profile", "compare", "stats", "prices", "chips", "pl",
-               "winnings", "gwstatus", "vol", "player", "fpl", "market", "bans", "news", "inactive"]);
+               "winnings", "gwstatus", "vol", "player", "fpl", "market", "bans", "news", "activity", "inactive"]);
+    // The page was "inactive" before it held both lists; an old link opens
+    // that list on it, and the address is corrected to the one it has now.
+    if (view === "inactive") {
+      view = "activity"; parts = ["activity", "inactive"];
+      try { history.replaceState(null, "", "#activity/inactive"); } catch (e) { }
+    }
     if (known.indexOf(view) === -1) {
       // A bookmark or a cached hash for a view that no longer exists: show the
       // league, and correct the address so a reload does not repeat the detour.
@@ -3070,6 +3144,7 @@
     if (view === "chips") { state.chipsGw = +parts[1] || null; state.chipsKey = parts[2] || null; }
     if (view === "prices") state.prTab = parts[1] === "stats" ? "stats" : "prices";
     if (view === "stats" && parts[1]) state.statsTab = parts[1];
+    if (view === "activity") state.actTab = parts[1] === "inactive" ? "inactive" : "active";
     if (view === "vol" && parts[1]) state.volKey = parts[1];
     // a scouting report: news/report/<gw>/<gkp|def|mid|fwd>
     if (view === "news") {
@@ -3145,7 +3220,7 @@
   // idle; coming back draws it afresh, as it always did. Measured with the
   // CPU slowed to a mid-range phone's: a return to Classic 0.67s to 0.30s.
   var LIGHT_VIEWS = { classic: 1, monthly: 1, lms: 1, pyramid: 1, h2h: 1, stats: 1, prices: 1,
-                      pl: 1, gwstatus: 1, winnings: 1, chips: 1, rules: 1, market: 1, bans: 1, inactive: 1 };
+                      pl: 1, gwstatus: 1, winnings: 1, chips: 1, rules: 1, market: 1, bans: 1, activity: 1 };
   var trimDue = false;
   function trimLater() {
     if (trimDue) return;
@@ -3179,7 +3254,7 @@
     fpl:     { t: "FPL" },
     winnings:{ t: "Winnings" },
     gwstatus:{ t: "Gameweek status" },
-    inactive:{ t: "Inactive players" },
+    activity:{ t: "Active / Inactive" },
     vol:     { t: "Game On Voluntary", topic: "voluntary" },
     news:    { t: "FPL news" },
     // the bar carries his name, so the page body never repeats it
@@ -3190,7 +3265,7 @@
   // Sub-views carry a back arrow in the bar; a profile also puts the manager's
   // team and name there, so the page body never repeats them.
   var SUB_VIEWS = ["profile", "rules", "compare", "stats", "settings", "prices", "chips", "pl",
-                   "winnings", "gwstatus", "vol", "player", "fpl", "market", "bans", "news", "inactive"];
+                   "winnings", "gwstatus", "vol", "player", "fpl", "market", "bans", "news", "activity"];
   function updateBanner() {
     var m = VIEW_META[state.view] || { t: "Game On V12" };
     var title = m.t, sub = "";
@@ -3352,7 +3427,7 @@
     if (state.view === "fpl") return renderFpl(host, S.dataset());
     if (state.view === "winnings") return renderWinnings(host, S.dataset());
     if (state.view === "gwstatus") return renderGwStatus(host, S.dataset());
-    if (state.view === "inactive") return renderInactive(host, S.dataset());
+    if (state.view === "activity") return renderActivity(host, S.dataset());
     if (state.view === "market") return renderMarket(host, S.dataset());
     if (state.view === "bans") return renderBans(host, S.dataset());
     if (state.view === "vol") return renderVoluntary(host, S.dataset());

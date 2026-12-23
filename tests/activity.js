@@ -1,12 +1,16 @@
 const GOENV = require("./lib/env.js");
-/* Inactive players. The rule: six or more gameweeks in a row without a
+/* Active / Inactive, one page in the profile sheet's League group, a tab
+   each. Active: every manager's transfers and hits up to the latest
+   gameweek whose deadline has passed, Wildcard and Free Hit weeks left out,
+   checked against their history and chips, ranked by whichever heading is
+   tapped with level managers sharing a place. Inactive: the rule is six or more gameweeks in a row without a
    transfer, counted back from the latest gameweek whose deadline has passed
    (FPL banks at most five free transfers). Checked on the league against its
    own history, at the edges of the rule on a dataset built for it, and on
    the page: reached from the profile sheet's League group, one line saying
    these are probably inactive, every listed manager with their reasons, a tap
    opens their profile, the whole list can be scrolled to, nothing wider than
-   the phone. */
+   the phone. An old #inactive link opens the Inactive tab. */
 const { chromium } = require("playwright-core");
 const fs = require("fs"), http = require("http"), path = require("path");
 const APP = GOENV.APP, PORT = 8827;
@@ -25,6 +29,24 @@ chk(R.upTo === upTo && R.rows.map((r) => r.id).sort().join() === want.join(), "l
 chk(R.rows.every((r, i) => !i || R.rows[i - 1].noTr >= r.noTr), "league: longest without a transfer first");
 chk(R.rows.every((r) => r.noTr === streak(r.id) && /^No transfer (in \d+ gameweeks, since GW\d+|all season \(\d+ gameweeks\))$/.test(r.reasons[0])), "league: the first reason states the streak");
 chk(R.rows.every((r) => (r.since == null) === (r.noTr === upTo)), "league: 'all season' only for one who never made a transfer");
+
+// ---- active: transfers and hits, Wildcard and Free Hit weeks left out ----
+{
+  const A = C.activity(ds);
+  const bad = A.rows.filter((r) => {
+    const h = ds.history[r.id] || {}, skip = new Set((ds.chips[r.id] || []).filter((c) => c.n === "wildcard" || c.n === "freehit").map((c) => c.gw));
+    let tr = 0, cost = 0; for (let g = 1; g <= upTo; g++) if (h[g] && !skip.has(g)) { tr += h[g].tr || 0; cost += h[g].h || 0; }
+    return r.transfers !== tr || r.hitPts !== cost || r.hits !== cost / 4;
+  });
+  chk(A.upTo === upTo && A.rows.length === ds.managers.length && !bad.length, "active: every manager's transfers and hits, Wildcard and Free Hit weeks left out", bad.length + " wrong");
+  // a week turned into a Wildcard week with nine transfers: they do not count
+  const d = JSON.parse(JSON.stringify(ds));
+  const id = d.managers.find((m) => !(d.chips[m.id] || []).some((c) => c.gw === 2)).id, g = 2;
+  const base = C.activity(d).rows.find((r) => r.id === id).transfers - (d.history[id][g].tr || 0);
+  d.chips[id] = (d.chips[id] || []).concat([{ n: "wildcard", gw: g }]);
+  d.history[id][g].tr = 9; d.history[id][g].h = 0;
+  chk(C.activity(d).rows.find((r) => r.id === id).transfers === base, "active: a Wildcard week's transfers do not count");
+}
 
 // ---- the edges of the rule ----
 {
@@ -50,15 +72,30 @@ chk(R.rows.every((r) => (r.since == null) === (r.noTr === upTo)), "league: 'all 
     await p.goto("http://localhost:" + PORT + "/index.html#classic", { waitUntil: "domcontentloaded" });
     await p.waitForSelector("table.classictbl tbody tr", { timeout: 15000 });
     await p.click("#barYou"); await p.waitForTimeout(400);
-    const inLeague = await p.evaluate(() => { const b = document.querySelector("#pfInactive"); if (!b) return null;
+    const inLeague = await p.evaluate(() => { const b = document.querySelector("#pfActivity"); if (!b) return null;
       const m = b.closest(".menu"); return { label: b.textContent.trim(), group: m && m.querySelector(".lab-sm") ? m.querySelector(".lab-sm").textContent.trim() : "" }; });
-    chk(inLeague && inLeague.label === "Inactive players" && /^League$/i.test(inLeague.group), w + "px: 'Inactive players' sits in the League group of the menu", JSON.stringify(inLeague));
-    await p.click("#pfInactive"); await p.waitForTimeout(700);
-    const pg = await p.evaluate(() => ({ hash: location.hash, intro: (document.querySelector('[data-view="inactive"] .callout') || {}).textContent || "",
+    chk(inLeague && inLeague.label === "Active / Inactive" && /^League$/i.test(inLeague.group), w + "px: 'Active / Inactive' sits in the League group of the menu", JSON.stringify(inLeague));
+    await p.click("#pfActivity"); await p.waitForTimeout(700);
+    // the Active tab: all managers, ranked by transfers, then by hits on a tap
+    const act = async () => p.evaluate(() => ({ hash: location.hash, tab: (document.querySelector("[data-atab].on") || {}).textContent,
+      rows: [...document.querySelectorAll(".acttbl tbody tr")].map((tr) => ({ id: +tr.querySelector("[data-entry]").getAttribute("data-entry"),
+        pos: +tr.children[0].textContent, tr: +tr.children[2].textContent.replace(/\D/g, ""), hits: +tr.children[3].firstChild.textContent.replace(/\D/g, "") })),
+      wide: document.documentElement.scrollWidth > innerWidth + 1 }));
+    const ranked = (rows, k) => rows.every((r, i) => (!i || rows[i - 1][k] >= r[k]) && r.pos === rows.filter((o) => o[k] > r[k]).length + 1);
+    const A = C.activity(ds), byId = {}; A.rows.forEach((r) => (byId[r.id] = r));
+    const a1 = await act();
+    chk(a1.hash === "#activity" && a1.tab === "Active" && a1.rows.length === ds.managers.length && !a1.wide, w + "px: opens on Active, every manager, nothing wider than the phone", a1.rows.length + " rows");
+    chk(a1.rows.every((r) => r.tr === byId[r.id].transfers && r.hits === byId[r.id].hits), w + "px: each row's transfers and hits are the app's own");
+    chk(ranked(a1.rows, "tr"), w + "px: ranked by transfers, level managers share a place");
+    await p.click('th[data-asort="hits"]'); await p.waitForTimeout(250);
+    const a2 = await act();
+    chk(ranked(a2.rows, "hits"), w + "px: tapping Hits ranks by hits");
+    await p.click('[data-atab="inactive"]'); await p.waitForTimeout(400);
+    const pg = await p.evaluate(() => ({ hash: location.hash, intro: (document.querySelector('[data-view="activity"] .callout') || {}).textContent || "",
       rows: [...document.querySelectorAll(".inrow")].map((r) => ({ id: r.getAttribute("data-entry"), who: r.querySelector(".who").textContent,
         why: [...r.querySelectorAll(".inwhy li")].map((li) => li.textContent) })),
       pageWide: document.documentElement.scrollWidth > innerWidth + 1 }));
-    chk(pg.hash === "#inactive" && /probably inactive/.test(pg.intro), w + "px: the page opens with the line saying these are probably inactive");
+    chk(pg.hash === "#activity/inactive" && /probably inactive/.test(pg.intro), w + "px: the Inactive tab opens with the line saying these are probably inactive");
     chk(pg.rows.length === R.rows.length && pg.rows.every((r, i) => +r.id === R.rows[i].id && r.who === R.rows[i].entryName && r.why.join("|") === R.rows[i].reasons.join("|")),
       w + "px: every listed manager, in order, with their reasons", pg.rows.length + " rows");
     chk(!pg.pageWide, w + "px: nothing wider than the phone");
@@ -74,6 +111,9 @@ chk(R.rows.every((r) => (r.since == null) === (r.noTr === upTo)), "league: 'all 
       const h = await p.evaluate(() => location.hash);
       chk(h === "#profile/" + pg.rows[0].id, w + "px: tapping a manager opens their profile", h);
     }
+    await p.goto("http://localhost:" + PORT + "/index.html#inactive", { waitUntil: "domcontentloaded" }); await p.waitForTimeout(900);
+    const old = await p.evaluate(() => ({ hash: location.hash, tab: (document.querySelector("[data-atab].on") || {}).textContent, rows: document.querySelectorAll(".inrow").length }));
+    chk(old.hash === "#activity/inactive" && old.tab === "Inactive" && old.rows === R.rows.length, w + "px: an old #inactive link opens the Inactive tab", JSON.stringify(old));
     chk(!er.length, w + "px: no JS errors", er.slice(0, 2).join(" | "));
     await c.close();
   }

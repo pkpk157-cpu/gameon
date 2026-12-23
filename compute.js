@@ -1038,6 +1038,35 @@
      test: the same captain week after week, starters in the last three
      finished gameweeks who scored nothing (anyone who plays gets a point),
      and no chip played. Longest without a transfer first. */
+  /* ---- Most active ------------------------------------------------------
+     Transfers each manager has made week to week, and the hits they took,
+     up to the latest gameweek whose deadline has passed. A Wildcard or Free
+     Hit week is left out: its transfers are a rebuild, not the week-to-week
+     dealing this is about (and never cost a hit). A hit is one extra transfer
+     paid for at four points. */
+  C.activity = function (ds) {
+    if (!ds || !ds.managers || !ds.bootstrap) return { rows: [], upTo: null };
+    var upTo = C.currentGw(ds);
+    if (!upTo) return { rows: [], upTo: null };
+    var rows = ds.managers.map(function (m) {
+      var h = (ds.history || {})[m.id] || {}, skip = {};
+      ((ds.chips || {})[m.id] || []).forEach(function (c) {
+        if (c.n === "wildcard" || c.n === "freehit") skip[c.gw] = true;
+      });
+      var tr = 0, hitPts = 0, weeks = 0, skipped = 0;
+      for (var g = 1; g <= upTo; g++) {
+        if (!h[g]) continue;
+        if (skip[g]) { skipped++; continue; }
+        weeks++;
+        tr += h[g].tr || 0;
+        hitPts += h[g].h || 0;
+      }
+      return { id: m.id, entryName: m.entryName, playerName: m.playerName,
+               transfers: tr, hits: Math.round(hitPts / 4), hitPts: hitPts, weeks: weeks, skipped: skipped };
+    });
+    return { rows: rows, upTo: upTo };
+  };
+
   C.INACTIVE_MIN_GWS = 6;
   C.inactive = function (ds) {
     if (!ds || !ds.managers || !ds.bootstrap) return { rows: [], upTo: null };
