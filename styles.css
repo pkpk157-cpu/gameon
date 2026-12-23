@@ -2913,3 +2913,14 @@ table.t.flstand .flpos { font-variant-numeric:tabular-nums; font-weight:700; }
 .acttbl .acthit { font-size:11px; font-weight:600; color:var(--ink-faint); line-height:1.1; }
 .inhd { flex-wrap:wrap; row-gap:2px; }
 .inhd h3 { white-space:nowrap; }
+table.t.acttbl .c-cl { width:1%; white-space:nowrap; }
+table.t.acttbl .lw { display:inline; }
+table.t.acttbl .sw { display:none; }
+@media (max-width:419px) {
+  table.t.acttbl .lw { display:none; }
+  table.t.acttbl .sw { display:inline; }
+  .freeze table.t.acttbl th.num, .freeze table.t.acttbl td.num { padding-left:7px; padding-right:7px; }
+  .freeze table.t.acttbl th:first-child, .freeze table.t.acttbl td:first-child { padding-left:12px; }
+  table.t.acttbl td.name { min-width:0; max-width:calc(100vw - 222px); }
+  table.t.acttbl td.name .who, table.t.acttbl td.name .mgr { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+}

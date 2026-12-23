@@ -79,13 +79,21 @@ chk(R.rows.every((r) => (r.since == null) === (r.noTr === upTo)), "league: 'all 
     // the Active tab: all managers, ranked by transfers, then by hits on a tap
     const act = async () => p.evaluate(() => ({ hash: location.hash, tab: (document.querySelector("[data-atab].on") || {}).textContent,
       rows: [...document.querySelectorAll(".acttbl tbody tr")].map((tr) => ({ id: +tr.querySelector("[data-entry]").getAttribute("data-entry"),
-        pos: +tr.children[0].textContent, tr: +tr.children[2].textContent.replace(/\D/g, ""), hits: +tr.children[3].firstChild.textContent.replace(/\D/g, "") })),
+        pos: +tr.children[0].textContent, cl: tr.querySelector("td.c-cl").textContent.trim(),
+        tr: +tr.children[3].textContent.replace(/\D/g, ""), hits: +tr.children[4].firstChild.textContent.replace(/\D/g, "") })),
+      heads: [...document.querySelectorAll(".acttbl thead th")].map((th) => th.getAttribute("aria-label") || th.textContent.replace(/[\u2191\u2193]/g, "").trim()),
+      goHead: (document.querySelector(".acttbl thead th.c-cl") || {}).textContent,
+      fits: (() => { const f = document.querySelector('[data-view="activity"] .freeze'); return !!f && f.scrollWidth <= f.clientWidth + 1; })(),
       wide: document.documentElement.scrollWidth > innerWidth + 1 }));
     const ranked = (rows, k) => rows.every((r, i) => (!i || rows[i - 1][k] >= r[k]) && r.pos === rows.filter((o) => o[k] > r[k]).length + 1);
     const A = C.activity(ds), byId = {}; A.rows.forEach((r) => (byId[r.id] = r));
     const a1 = await act();
-    chk(a1.hash === "#activity" && a1.tab === "Active" && a1.rows.length === ds.managers.length && !a1.wide, w + "px: opens on Active, every manager, nothing wider than the phone", a1.rows.length + " rows");
+    chk(a1.hash === "#activity" && a1.tab === "Active" && a1.rows.length === ds.managers.length && !a1.wide && a1.fits, w + "px: opens on Active, every manager, every column on screen without scrolling sideways", a1.rows.length + " rows");
     chk(a1.rows.every((r) => r.tr === byId[r.id].transfers && r.hits === byId[r.id].hits), w + "px: each row's transfers and hits are the app's own");
+    const clOf = {}; C.classic(ds).forEach((c) => (clOf[c.id] = String(c.computedRank)));
+    chk(JSON.stringify(a1.heads) === JSON.stringify(["#", "Team", "Game On rank", "Transfers", "Hits"]) && a1.rows.every((r) => r.cl === clOf[r.id]),
+      w + "px: a GO column with each manager's place in the Game On classic table, that table's own", a1.heads.join(","));
+    chk(a1.goHead === "GO", w + "px: the column is headed GO", a1.goHead);
     chk(ranked(a1.rows, "tr"), w + "px: ranked by transfers, level managers share a place");
     await p.click('th[data-asort="hits"]'); await p.waitForTimeout(250);
     const a2 = await act();

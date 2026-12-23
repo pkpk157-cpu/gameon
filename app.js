@@ -2145,6 +2145,9 @@
   // the two the reader taps; a place is shared by anyone level on it.
   function renderActive(host, ds) {
     var A = K.activity(ds);
+    // each manager's Classic place, as the LMS table shows it
+    var cr = {};
+    K.classic(ds).forEach(function (c) { cr[c.id] = c; });
     if (state.actSort !== "hits") state.actSort = "transfers";
     var key = state.actSort, other = key === "hits" ? "transfers" : "hits";
     var rows = A.rows.slice().sort(function (a, b) {
@@ -2156,19 +2159,23 @@
       rows.forEach(function (o) { if (o[key] > r[key]) ahead++; });
       r.pos = ahead + 1;
     });
-    var th = function (k, label) {
+    // a short heading where a narrow phone needs the room, the full one read out
+    var th = function (k, label, short) {
       var on = k === key;
-      return '<th class="num sortable' + (on ? ' sorted' : '') + '" data-asort="' + k + '" role="button" tabindex="0" aria-sort="' +
-        (on ? 'descending' : 'none') + '">' + esc(label) + '<span class="sarrow">' + (on ? '\u2193' : '') + '</span></th>';
+      return '<th class="num sortable' + (on ? ' sorted' : '') + '" data-asort="' + k + '" role="button" tabindex="0" aria-label="' + esc(label) + '" aria-sort="' +
+        (on ? 'descending' : 'none') + '">' + (short ? '<span class="lw">' + esc(label) + '</span><span class="sw">' + esc(short) + '</span>' : esc(label)) +
+        '<span class="sarrow">' + (on ? '\u2193' : '') + '</span></th>';
     };
     var h = '<div class="note pylead">Transfers made week to week up to GW' + A.upTo +
       ', leaving out Wildcard and Free Hit weeks. A hit is an extra transfer paid for at \u22124. Tap a heading to rank by it.</div>';
     h += '<div class="freeze"><table class="t acttbl"><thead><tr><th class="num">#</th><th>Team</th>' +
-      th("transfers", "Transfers") + th("hits", "Hits") + '</tr></thead><tbody>' +
+      '<th class="num c-cl" title="Place in the Game On classic table" aria-label="Game On rank">GO</th>' +
+      th("transfers", "Transfers", "Xfers") + th("hits", "Hits") + '</tr></thead><tbody>' +
       rows.map(function (r) {
         var rc = r.pos <= 3 ? "rk" + r.pos : "";
         return '<tr' + (isMe(r.id) ? ' class="me"' : '') + '><td class="num"><span class="r ' + rc + '">' + r.pos + '</span></td>' +
           '<td class="name" data-entry="' + r.id + '"><span class="who">' + esc(r.entryName) + '</span><div class="mgr">' + esc(r.playerName) + '</div></td>' +
+          classicRankCell(cr, r.id) +
           '<td class="num">' + (key === "transfers" ? '<b>' + num(r.transfers) + '</b>' : num(r.transfers)) + '</td>' +
           '<td class="num">' + (key === "hits" ? '<b>' + num(r.hits) + '</b>' : num(r.hits)) +
             (r.hitPts ? '<div class="acthit">\u2212' + num(r.hitPts) + ' pts</div>' : '') + '</td></tr>';
