@@ -405,7 +405,8 @@ table.t.lmstbl .c-cl { width:1%; white-space:nowrap; }
    table is the label's frame, so the label spans it whatever cell it is in. */
 table.t.zlines { position:relative; }
 table.t.zlines tr.cut-elim, table.t.zlines tr.cut-releg { --cutc:var(--bad); }
-table.t.zlines tr.cut-promo { --cutc:var(--good); }
+table.t.zlines tr.cut-promo, table.t.zlines tr.cut-ucl { --cutc:var(--good); }
+table.t.zlines tr.cut-uel, table.t.zlines tr.cut-prize { --cutc:var(--gold); }
 table.t.zlines tr.cut td { box-shadow:inset 0 2px 0 var(--cutc); }
 table.t.zlines tr.cut.zone-bot td:first-child { box-shadow:inset 3px 0 0 var(--bad), inset 0 2px 0 var(--cutc); }
 table.t.zlines tr.cut.zone-top td:first-child { box-shadow:inset 3px 0 0 var(--good), inset 0 2px 0 var(--cutc); }
@@ -418,6 +419,9 @@ table.t.zlines .cutlbl::before { display:inline-block; line-height:14px; white-s
 table.t.zlines tr.cut-elim .cutlbl::before { content:"\25B2\00a0 \00a0 Elimination line\00a0 \00a0 \25B2"; }
 table.t.zlines tr.cut-promo .cutlbl::before { content:"\25B2\00a0 \00a0 Promotion\00a0 \00a0 \25B2"; }
 table.t.zlines tr.cut-releg .cutlbl::before { content:"\25BC\00a0 \00a0 Relegation\00a0 \00a0 \25BC"; }
+table.t.zlines tr.cut-ucl .cutlbl::before { content:"\25B2\00a0 \00a0 UCL places\00a0 \00a0 \25B2"; }
+table.t.zlines tr.cut-uel .cutlbl::before { content:"\25B2\00a0 \00a0 UEL places\00a0 \00a0 \25B2"; }
+table.t.zlines tr.cut-prize .cutlbl::before { content:"\25B2\00a0 \00a0 Prize places\00a0 \00a0 \25B2"; }
 @media (max-width:479px) {
   .freeze table.t.lmstbl th.c-cl, .freeze table.t.lmstbl td.c-cl { padding-left:10px; padding-right:4px; }
   table.t.lmstbl td.name { min-width:104px; max-width:150px; }

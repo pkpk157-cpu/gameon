@@ -3562,9 +3562,9 @@
     var draw = function () {
       var q = search.value.toLowerCase().trim();
       fill("#classicPanel", host, state.classicWeek ? classicWeekPanel(ds, gw, match(q)) : (
-        '<div class="freeze"><table class="t classictbl"><thead><tr>' +
+        '<div class="freeze"><table class="t classictbl zlines"><thead><tr>' +
         '<th class="num">#</th><th>Team</th><th class="c-lms" title="Last Manager Standing">LMS</th><th class="num">GW</th><th class="num">Total</th><th class="num c-xp">XP</th>' +
-        '</tr></thead><tbody id="classicBody">' + classicRows(rows.filter(match(q)), outAt) + '</tbody></table></div>'));
+        '</tr></thead><tbody id="classicBody">' + classicRows(rows.filter(match(q)), outAt, !q) + '</tbody></table></div>'));
     };
     search.addEventListener("input", draw);
     $all(".cweek .segb", host).forEach(function (btn) {
@@ -3616,9 +3616,12 @@
       }).join("") + '</tbody></table></div>';
   }
 
-  function classicRows(rows, outAt) {
+  function classicRows(rows, outAt, lines) {
     outAt = outAt || {};
-    return rows.map(function (r) {
+    // the prize line under the last place paid, on the whole table only: a
+    // search shows a few rows, and a line between two of them would mislead
+    var cut = lines ? zoneEnd(rows, function (r) { return r.prize > 0; }) : -1;
+    return rows.map(function (r, i) {
       // The move sits under the rank rather than in a column of its own:
       // that column was the fifth of six and never made it onto a phone
       // screen, so the table scrolled sideways to reach a number that fits
@@ -3629,9 +3632,10 @@
       var rc = r.computedRank <= 3 ? "rk" + r.computedRank : "";
       // Managers still level after months won share the place and the XP;
       // the shared number says so on its own.
-      return '<tr' + (isMe(r.id) ? ' class="me"' : '') + '>' +
+      var cls = [isMe(r.id) ? "me" : "", i === cut ? "cut cut-prize" : ""].filter(Boolean).join(" ");
+      return '<tr' + (cls ? ' class="' + cls + '"' : '') + '>' +
         '<td class="num"><span class="rankcell"><span class="r ' + rc + '">' + r.computedRank + '</span></span>' + mv + '</td>' +
-        '<td class="name" data-entry="' + r.id + '"><span class="who">' + esc(r.entryName) + '</span><div class="mgr">' + esc(r.playerName) + '</div></td>' +
+        '<td class="name" data-entry="' + r.id + '">' + (i === cut ? zoneLine() : '') + '<span class="who">' + esc(r.entryName) + '</span><div class="mgr">' + esc(r.playerName) + '</div></td>' +
         '<td class="c-lms">' + (outAt[r.id]
           ? '<span class="lmsx" role="img" aria-label="Out of Last Manager Standing in GW' + outAt[r.id] + '" title="Out in GW' + outAt[r.id] + '">' + sicon("cross") + '</span>'
           : '') + '</td>' +
@@ -3711,11 +3715,13 @@
     if (!M.rows.length) { return '<div class="callout">No gameweeks scored yet for this month.</div>'; }
     var h = '';
 
-    h += '<div class="freeze"><table class="t monthtbl"><thead><tr><th class="num">#</th><th>Team</th><th class="num">Points</th><th class="num c-bench">Bench</th><th class="num">XP</th></tr></thead><tbody>';
-    h += M.rows.map(function (r) {
+    h += '<div class="freeze"><table class="t monthtbl zlines"><thead><tr><th class="num">#</th><th>Team</th><th class="num">Points</th><th class="num c-bench">Bench</th><th class="num">XP</th></tr></thead><tbody>';
+    var cut = zoneEnd(M.rows, function (r) { return r.prize > 0; });
+    h += M.rows.map(function (r, i) {
       var rc = r.pos <= 3 ? "rk" + r.pos : "";
-      return '<tr' + (isMe(r.id) ? ' class="me"' : '') + '><td class="num"><span class="r ' + rc + '">' + r.pos + '</span></td>' +
-        '<td class="name" data-entry="' + r.id + '"><span class="who">' + esc(r.entryName) + '</span><div class="mgr">' + esc(r.playerName) + '</div></td>' +
+      var cls = [isMe(r.id) ? "me" : "", i === cut ? "cut cut-prize" : ""].filter(Boolean).join(" ");
+      return '<tr' + (cls ? ' class="' + cls + '"' : '') + '><td class="num"><span class="r ' + rc + '">' + r.pos + '</span></td>' +
+        '<td class="name" data-entry="' + r.id + '">' + (i === cut ? zoneLine() : '') + '<span class="who">' + esc(r.entryName) + '</span><div class="mgr">' + esc(r.playerName) + '</div></td>' +
         '<td class="num"><b>' + num(r.score) + '</b></td><td class="num c-bench">' + num(r.bench) + '</td>' +
         '<td class="num">' + (r.prize ? '<span class="prize">' + xp(r.prize) + '</span>' : '') + '</td></tr>';
     }).join("");
@@ -3837,6 +3843,16 @@
   // the rule, centred across the table, arrows pointing into the zone. Its
   // words are drawn by CSS, so a search does not find them.
   function zoneLine(kind) { return '<span class="cutlbl" aria-hidden="true"></span>'; }
+  // The first row after a block, at the top, of rows for which inZone holds:
+  // where a line goes. -1 when the block is empty, is the whole table, or is
+  // not one block (then no line is drawn rather than a wrong one).
+  function zoneEnd(rows, inZone) {
+    var k = 0;
+    while (k < rows.length && inZone(rows[k], k)) k++;
+    if (k === 0 || k === rows.length) return -1;
+    for (var j = k; j < rows.length; j++) if (inZone(rows[j], j)) return -1;
+    return k;
+  }
   function lmsGwTable(g, opts) {
     if (!g) return '';
     opts = opts || {};
@@ -3866,7 +3882,7 @@
         '<td class="num">' + played + '</td>' +
         '<td class="num c-bench">' + num(r.bench) + '</td></tr>';
     }).join("");
-    return '<div class="freeze"><table class="t lmstbl zlines"><thead><tr><th class="num c-cl" title="Place in the Classic" aria-label="Classic rank">CL</th><th>Team</th><th class="num">GW pts</th><th class="num">Played</th><th class="num c-bench">Bench</th></tr></thead><tbody>' +
+    return '<div class="freeze"><table class="t lmstbl zlines"><thead><tr><th class="num c-cl" title="Place in the Game On classic table" aria-label="Game On rank">GO</th><th>Team</th><th class="num">GW pts</th><th class="num">Played</th><th class="num c-bench">Bench</th></tr></thead><tbody>' +
       rows + '</tbody></table></div>';
   }
 
@@ -4167,18 +4183,20 @@
 
   function groupPanel(g, cfg) {
     if (!g) return '';
-    var rows = g.table.map(function (t) {
-      var pill = t.dest === "UCL" ? '<span class="pill ucl">UCL</span>' : t.dest === "UEL" ? '<span class="pill uel">UEL</span>' : '';
+    var uclAt = zoneEnd(g.table, function (t) { return t.dest === "UCL"; });
+    var uelAt = zoneEnd(g.table, function (t) { return !!t.dest; });
+    if (uelAt === uclAt) uelAt = -1;
+    var rows = g.table.map(function (t, i) {
+      // Where each row goes is said by the UCL places and UEL places lines
+      // and the tint of the UCL rows, so the rows carry no tag of their own.
       var zone = t.dest === "UCL" ? "zone-top" : "";
-      // The UCL/UEL tag rides on the manager's line rather than the team's,
-      // where it wrapped every row to three lines and made this the tallest
-      // table in the app for a word the row tint was already saying.
-      return '<tr class="' + zone + (isMe(t.id) ? ' me' : '') + '"><td class="num">' + t.pos + '</td>' +
-        '<td class="name" data-entry="' + t.id + '"><span class="who">' + esc(t.name) + '</span><div class="mgr">' + esc(t.player) + (pill ? ' ' + pill : '') + '</div></td>' +
+      var cut = i === uclAt ? " cut cut-ucl" : i === uelAt ? " cut cut-uel" : "";
+      return '<tr class="' + zone + (isMe(t.id) ? ' me' : '') + cut + '"><td class="num">' + t.pos + '</td>' +
+        '<td class="name" data-entry="' + t.id + '">' + (cut ? zoneLine() : '') + '<span class="who">' + esc(t.name) + '</span><div class="mgr">' + esc(t.player) + '</div></td>' +
         '<td class="num c-w">' + t.w + '</td><td class="num c-d">' + t.d + '</td><td class="num c-l">' + t.l + '</td>' +
         '<td class="num"><b>' + t.pts + '</b></td><td class="num">' + num(t.gwPts) + '</td></tr>';
     }).join("");
-    return '<div class="freeze"><table class="t grptbl"><thead><tr><th class="num">#</th><th>Team</th><th class="num c-w">W</th><th class="num c-d">D</th><th class="num c-l">L</th><th class="num">Pts</th><th class="num">GW pts</th></tr></thead><tbody>' +
+    return '<div class="freeze"><table class="t grptbl zlines"><thead><tr><th class="num">#</th><th>Team</th><th class="num c-w">W</th><th class="num c-d">D</th><th class="num c-l">L</th><th class="num">Pts</th><th class="num">GW pts</th></tr></thead><tbody>' +
       rows + '</tbody></table></div>';
   }
 

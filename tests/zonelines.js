@@ -6,8 +6,12 @@ const GOENV = require("./lib/env.js");
    does not match its words. Pyramid: in every division of every mini season,
    a promotion line under the promoted places where there is a division above,
    a relegation line over the relegated places where there is one below, and
-   neither where there is not. Every label is centred on its table, with an
-   arrow at each end pointing into its zone. */
+   neither where there is not. UCL: in every group, a UCL places line under
+   the UCL places and a UEL places line under the UEL ones. Classic and MoM:
+   a Prize places line under the last paid place, in every month that pays,
+   and none on a searched Classic table. Every label is centred on its table,
+   with an arrow at each end pointing into its zone. The LMS table heads its
+   Game On place GO, as the Active table does. */
 const { chromium } = require("playwright-core");
 const fs = require("fs"), http = require("http"), path = require("path");
 const APP = GOENV.APP, PORT = 8826;
@@ -115,6 +119,75 @@ const firstSafe = last.table.filter((r) => !r.eliminated)[0].id;
   chk(!pbad.length && tables > 0, "Pyramid: " + tables + " division tables, promotion line under the promoted (green \u25B2), relegation over the relegated (red \u25BC), only where a division above or below exists, centred", pbad.slice(0, 3).join(" | "));
   chk(!er.length, "Pyramid: no JS errors", er.slice(0, 2).join(" | "));
   await c.close();
+  // ---- the rest: UCL groups, Classic, MoM, and the LMS heading ----
+  {
+    const c = await b.newContext({ viewport: { width: 390, height: 860 }, isMobile: true, hasTouch: true, serviceWorkers: "block" });
+    await c.route((u) => !/localhost/.test(u.toString()), (r) => r.abort());
+    const p = await c.newPage(); const er = []; p.on("pageerror", (e) => er.push(e.message));
+    const read = () => p.evaluate(() => {
+      const tb = document.querySelector(".view.active table.zlines"); if (!tb) return null;
+      const rows = [...tb.querySelectorAll("tbody tr")], t = tb.getBoundingClientRect();
+      const idx = (c) => rows.map((tr, i) => tr.classList.contains(c) ? i : -1).filter((i) => i >= 0);
+      const lab = (c) => { const l = tb.querySelector("tr." + c + " .cutlbl"); return l ? getComputedStyle(l, "::before").content : null; };
+      return { ids: rows.map((tr) => +tr.querySelector("[data-entry]").getAttribute("data-entry")),
+        ucl: idx("cut-ucl"), uel: idx("cut-uel"), prize: idx("cut-prize"), lu: lab("cut-ucl"), le: lab("cut-uel"), lpz: lab("cut-prize"),
+        off: [...tb.querySelectorAll("tr.cut .cutlbl")].map((l) => { const r = l.getBoundingClientRect(); return Math.abs((r.left + r.right) / 2 - (t.left + t.right) / 2); }) };
+    });
+    const firstAfter = (rows, inZone) => { let k = 0; while (k < rows.length && inZone(rows[k])) k++; return k > 0 && k < rows.length && !rows.slice(k).some(inZone) ? [k] : []; };
+    const J = JSON.stringify;
+
+    // UCL groups
+    await p.goto("http://localhost:" + PORT + "/index.html#h2h", { waitUntil: "domcontentloaded" });
+    await p.waitForSelector("#grpSel", { timeout: 15000 });
+    const H2 = C.h2h(ds), gbad = [];
+    for (let gi = 0; gi < H2.groups.length; gi++) {
+      await p.selectOption("#grpSel", String(gi)); await p.waitForTimeout(100);
+      const r = await read(), g = H2.groups[gi].table;
+      if (!r) { gbad.push(gi + ": no table"); continue; }
+      const wu = firstAfter(g, (t) => t.dest === "UCL"), we = firstAfter(g, (t) => !!t.dest);
+      const wantE = J(we) === J(wu) ? [] : we;
+      if (J(r.ucl) !== J(wu)) gbad.push(H2.groups[gi].name + ": UCL line " + r.ucl + " want " + wu);
+      if (J(r.uel) !== J(wantE)) gbad.push(H2.groups[gi].name + ": UEL line " + r.uel + " want " + wantE);
+      if (wu.length && !/^"\u25B2\s+UCL places\s+\u25B2"$/.test(r.lu)) gbad.push(gi + ": UCL label " + r.lu);
+      if (wantE.length && !/^"\u25B2\s+UEL places\s+\u25B2"$/.test(r.le)) gbad.push(gi + ": UEL label " + r.le);
+      if (r.off.some((o) => o > 2)) gbad.push(gi + ": a label off centre");
+    }
+    const pills = await p.evaluate(() => document.querySelectorAll(".view.active table.grptbl .pill").length);
+    chk(pills === 0, "UCL: no UCL or UEL tags beside the names, the lines say it", String(pills));
+    chk(!gbad.length, "UCL: in all " + H2.groups.length + " groups, a UCL places line under the UCL places and a UEL places line under the UEL ones, centred", gbad.slice(0, 3).join(" | "));
+
+    // Classic: the prize line, and none on a searched table
+    await p.goto("http://localhost:" + PORT + "/index.html#classic", { waitUntil: "domcontentloaded" });
+    await p.waitForSelector("table.classictbl tbody tr", { timeout: 15000 });
+    const cl = C.classic(ds), rc = await read(), wantC = firstAfter(cl, (r) => r.prize > 0);
+    chk(rc && J(rc.prize) === J(wantC) && wantC.length && /^"\u25B2\s+Prize places\s+\u25B2"$/.test(rc.lpz) && !rc.off.some((o) => o > 2),
+      "Classic: a Prize places line under the last of the " + wantC[0] + " paid places, centred", rc && J({ at: rc.prize, label: rc.lpz }));
+    await p.fill("#classicSearch", "a"); await p.waitForTimeout(200);
+    const rs = await read();
+    chk(rs && !rs.prize.length, "Classic: no prize line on a searched table", rs && J(rs.prize));
+
+    // MoM: every month that pays
+    await p.goto("http://localhost:" + PORT + "/index.html#monthly", { waitUntil: "domcontentloaded" });
+    await p.waitForSelector("#monthSel", { timeout: 15000 });
+    const months = C.monthly(ds), mbad = []; let paying = 0;
+    for (const M of months) {
+      await p.selectOption("#monthSel", M.key); await p.waitForTimeout(100);
+      const r = await read(), want = firstAfter(M.rows, (x) => x.prize > 0);
+      if (!r) { if (M.rows.length) mbad.push(M.key + ": no table"); continue; }
+      if (want.length) paying++;
+      if (J(r.prize) !== J(want)) mbad.push(M.key + ": line " + r.prize + " want " + want);
+      if (want.length && !/^"\u25B2\s+Prize places\s+\u25B2"$/.test(r.lpz)) mbad.push(M.key + ": label " + r.lpz);
+    }
+    chk(!mbad.length && paying > 0, "MoM: in the " + paying + " months that pay, a Prize places line under the last paid place", mbad.slice(0, 3).join(" | "));
+
+    // LMS heading
+    await p.goto("http://localhost:" + PORT + "/index.html#lms", { waitUntil: "domcontentloaded" });
+    await p.waitForSelector("table.lmstbl", { timeout: 15000 });
+    const head = await p.evaluate(() => { const th = document.querySelector("table.lmstbl th.c-cl"); return th && { t: th.textContent.trim(), a: th.getAttribute("aria-label") }; });
+    chk(head && head.t === "GO" && head.a === "Game On rank", "LMS: the Game On place is headed GO", J(head));
+    chk(!er.length, "UCL, Classic, MoM, LMS: no JS errors", er.slice(0, 2).join(" | "));
+    await c.close();
+  }
   await b.close(); srv.close();
   console.log(fails ? "\nFAILS: " + fails : "\nALL OK");
   process.exit(fails ? 1 : 0);
