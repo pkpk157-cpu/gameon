@@ -8960,6 +8960,22 @@
   // and the check here keeps that true whichever version of count.js loads.
   var SKIP_KEY = "skipgc";
   function countingOff() { try { return localStorage.getItem(SKIP_KEY) === "t"; } catch (e) { return false; } }
+  // count.js loads on its own, from GoatCounter's server, and on a phone it
+  // arrives a few hundred milliseconds after the app has drawn its first
+  // page. A count made before then used to be dropped, so the page a visit
+  // opened on was almost never counted, and a visit that never left it not
+  // at all. What comes before count.js now waits here, and goes the moment
+  // it arrives (index.html calls GO_GC_FLUSH from its onload), in order.
+  var gcQueue = [];
+  function gcReady() { return !!(window.goatcounter && typeof window.goatcounter.count === "function"); }
+  window.GO_GC_FLUSH = function () {
+    try {
+      if (!gcReady()) return;
+      var q = gcQueue; gcQueue = [];
+      if (countingOff()) return;
+      q.forEach(function (x) { window.goatcounter.count({ path: x[0], event: x[1] }); });
+    } catch (e) {}
+  };
   function track(path, isEvent) {
     try {
       if (countingOff()) return;
@@ -8970,7 +8986,12 @@
         // GoatCounter's script ever arrived
         try { if (window.GO_USAGE) window.GO_USAGE.view(path); } catch (e) {}
       }
-      if (!window.goatcounter || typeof window.goatcounter.count !== "function") return;
+      if (!gcReady()) {
+        // held for count.js; a few at most, should it never come
+        if (gcQueue.length < 20) gcQueue.push([path, !!isEvent]);
+        return;
+      }
+      window.GO_GC_FLUSH();
       window.goatcounter.count({ path: path, event: !!isEvent });
     } catch (e) {}
   }
